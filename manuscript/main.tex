@@ -1,0 +1,851 @@
+% IEEE journal manuscript template for satellite mean-motion forecasting.
+% Keep satellite_mean_motion_references.bib in the same directory.
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{array}
+\usepackage{balance}
+
+\title{Evaluating the Impact of Space Weather and Unsupervised Clustering on Satellite Mean Motion Prediction Using XGBoost}
+\author{Adrien Abbey, Dominic Mohrhardt}
+\markboth{IEEE Journal Manuscript Draft, November 2026}{Author: Space Weather and Mean Motion Prediction}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Satellite orbital-element forecasting supports space domain awareness and the characterization of objects in Earth orbit. Space weather can alter thermospheric conditions and atmospheric drag, potentially influencing orbital evolution in low Earth orbit. This study investigates whether space weather measurements and environmental regimes derived from unsupervised clustering improve the prediction of future satellite mean motion using extreme gradient boosting (XGBoost). A temporally fused dataset combines historical general perturbations (GP) orbital elements retrieved from Space-Track \cite{spacetrack} with geomagnetic, solar-wind, and solar radio flux observations from NASA OMNIWeb \cite{NASAOMNIWeb2026}. K-Means and fuzzy C-means (FCM) are applied to environmental measurements to derive hard cluster assignments and soft membership features, respectively. Six XGBoost configurations compare orbital predictors alone and in combination with raw weather and cluster-derived features. Forecasts are evaluated against subsequent, distinct GP solutions using chronological data partitions, mean absolute error, root mean squared error, and a persistence baseline. On 1,333,191 test forecast pairs, orbital-only XGBoost reduced mean
+absolute error by 57.1\% relative to persistence. Adding raw weather
+increased error by 4.21\% relative to orbital-only XGBoost. Adding
+K-means or FCM features to the raw-weather model reduced its error
+by 1.10\% and 0.60\%, respectively. The orbital-only model achieved
+the lowest error overall.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Space domain awareness, satellite mean motion, space weather, XGBoost, K-Means, fuzzy C-means, orbital elements, time-series forecasting.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{S}{atellite} orbital monitoring depends on timely estimates of orbital state and its evolution. Publicly distributed two-line element (TLE) and general perturbations (GP) data provide a practical basis for historical analysis, while machine-learning approaches offer alternative ways to model changes across successive catalog solutions \cite{Thammawichai2024TLE,Huang2024XGBoostOrbit,Zhai2022XGBoostPCA}.
+
+Space weather can influence thermospheric density and the aerodynamic drag experienced by low Earth orbit (LEO) objects. Recent studies have examined environmental inputs in orbit prediction and thermospheric-density modeling \cite{Caldas2024Exogenous,Xu2025VMDSVM,Acciarini2024Thermosphere,Lang2026TFTSGP4}. However, it remains useful to test whether compact environmental representations derived from clustering add predictive information beyond raw weather variables.
+
+This paper evaluates whether K-Means hard assignments and fuzzy C-means (FCM) membership values improve XGBoost forecasts of mean motion in subsequent GP element sets. The main contributions are: (i) a retrospective forecasting design based on distinct GP epochs and chronological data partitions; (ii) a controlled comparison of orbital-only, weather-augmented, and cluster-augmented feature sets; and (iii) an evaluation of sensitivity to cluster count, test week,
+and weighting by catalog object.
+
+\section{Related Work}
+\subsection{Data-Driven Orbital Prediction}
+Prior studies have examined forecasting with historical TLE records and gradient-boosted models \cite{Thammawichai2024TLE,Huang2024XGBoostOrbit,Zhai2022XGBoostPCA}. Hybrid methods have also incorporated space-weather information into orbital prediction pipelines \cite{Lang2026TFTSGP4,Xu2025VMDSVM,Caldas2024Exogenous}. A recent survey provides broader context on data-driven orbital prediction methods and dataset challenges \cite{Lee2026Survey}.
+
+\subsection{Space Weather and Orbital Evolution}
+Space weather and thermospheric-density variability motivate the inclusion of geomagnetic and solar-wind predictors for LEO applications \cite{Acciarini2024Thermosphere,Zhang2026ITransformer}. Research on re-entry prediction has also used orbital and solar-activity information \cite{Salmaso2023Reentry}. Predictive models of space-weather phenomena provide additional examples of learning from temporally varying environmental measurements \cite{Tan2018Kp,Zhu2026Cusp}.
+
+\subsection{Clustering and Satellite Data}
+Clustering has been investigated in satellite-related TLE analysis, including maneuver detection \cite{Bai2019Maneuver}. In the present work, clustering is applied only to \emph{weather observations}, not to orbital states. This separation allows environmental regimes to be compared as alternative explanatory feature representations.
+
+\section{Dataset and Problem Formulation}
+
+\subsection{Data Sources and Fields}
+
+The dataset integrates historical satellite orbital elements with space-weather observations collected over an approximately one-year period. Two primary data sources are utilized: the Space-Track orbital catalog \cite{spacetrack} and the NASA OMNI space-weather dataset \cite{NASAOMNIWeb2026}. These datasets provide the orbital and environmental measurements necessary to investigate the influence of space-weather conditions on satellite mean motion and to identify environmental regimes through unsupervised clustering.
+
+Historical satellite orbital data are obtained from Space-Track.org \cite{spacetrack}, which provides General Perturbations (GP) orbital element records. Approximately one year of historical orbital observations is utilized to characterize the temporal evolution of tracked Earth-orbiting objects. The dataset includes satellite identification information, orbital epochs, and mean orbital elements, including mean motion, eccentricity, inclination, right ascension of the ascending node, argument of perigee, and mean anomaly. Additional parameters include the SGP4 ballistic drag coefficient (B*), mean motion derivative fields, orbital period, semi-major axis, apoapsis, and periapsis. These parameters characterize the orbital geometry and evolution of tracked objects and provide the historical information necessary for subsequent satellite mean motion prediction.
+
+Environmental observations are obtained from the NASA OMNI dataset\cite{NASAOMNIWeb2026}, which aggregates solar wind, interplanetary magnetic field, and geomagnetic measurements from multiple observational sources. Approximately one year of historical space-weather data is utilized to characterize variations in the near-Earth space environment. The environmental variables include geomagnetic activity indices, solar wind plasma parameters, and other available solar and interplanetary measurements. These measurements provide information about environmental conditions associated with changes in geomagnetic activity and atmospheric drag.
+
+The environmental observations are independently analyzed using K-Means and Fuzzy C-Means (FCM) clustering to identify recurring space-weather regimes. K-Means provides discrete environmental classifications, while FCM represents environmental conditions through continuous membership values. The resulting cluster-derived features are intended to supplement historical orbital parameters in the subsequent XGBoost regression analysis.
+
+The orbital and environmental datasets are temporally aligned using their respective observation timestamps. This alignment enables the association of satellite orbital records with contemporaneous space-weather conditions while preserving the chronological structure necessary for time-dependent forecasting.
+
+\subsection{Forecast Target}
+Let $n_{s,k}$ denote the mean motion reported in the $k$th distinct GP solution for satellite $s$, with orbital epoch $t_{s,k}$. For each satellite and UTC hour, we used the first eligible input
+solution and selected the eligible later solution for the same
+satellite whose epoch was closest to 24 hours after the input epoch,
+within a tolerance of one hour:
+\begin{equation}
+    \lvert t_{s,j} - (t_{s,k} + 24\,\mathrm{h}) \rvert
+    \leq 1\,\mathrm{h}, \qquad t_{s,j} > t_{s,k}.
+\end{equation}
+
+The model predicts the change in mean motion,
+$\Delta n_{s,k,j} = n_{s,j} - n_{s,k}$, in revolutions per day:
+\begin{equation}
+    \widehat{\Delta n}_{s,k,j} = f_\theta(o_{s,k}, w_k, c_k).
+\end{equation}
+Here, $o$ denotes orbital predictors, $w$ denotes optional weather
+predictors, and $c$ denotes optional cluster features. Persistence
+predicts zero change. Adding the predicted change to the input mean
+motion gives the forecast of future mean motion.
+
+We used the input TLE epoch as the forecast origin in this
+retrospective evaluation. Later GP solutions are used only as targets. Duplicate fused rows based on the same GP epoch and solution must not be treated as independent orbital observations. The outcome represents agreement with a later catalog estimate, not independently verified physical orbit accuracy.
+
+\subsection{Temporal Alignment and Quality Control}
+Weather predictors were aligned to the input TLE epoch using
+completed measurement intervals. Historical release times for
+orbital solutions and weather observations were unavailable, so
+real-time availability could not be verified. We used chronological
+training, validation, and test partitions and excluded forecast
+pairs crossing partition boundaries. November--December 2025 served
+as the fixed test partition and had been examined in earlier
+exploratory work.
+
+\section{Methodology}
+\subsection{Environmental Feature Preparation}
+For the full-year exploratory analysis, we retained 8,687 unique
+hourly observations with complete values for all eight weather
+variables. We used robust scaling for exploratory VAT, K-means,
+and FCM. For the forecasting experiments, we fitted preprocessing
+and clustering separately on 5,831 eligible training-period weather
+states.
+
+\subsection{Visual Assessment of Cluster Tendency}
+
+Prior to applying the clustering algorithms, Visual Assessment of Tendency (VAT) is employed to investigate the inherent cluster structure of the space-weather dataset. VAT provides an exploratory visualization of pairwise dissimilarities between observations, allowing potential clustering patterns to be identified without requiring predefined cluster assignments.
+
+The selected environmental features are standardized to prevent differences in measurement scales from dominating the distance calculations. Pairwise Euclidean distances between observations are then calculated as
+
+\begin{equation}
+d_{ij} = \sqrt{\sum_{k=1}^{p}\left(x_{ik}-x_{jk}\right)^2},
+\end{equation}
+
+where $x_{ik}$ represents the standardized value of feature $k$ for observation $i$, and $p$ denotes the number of environmental features.
+
+The resulting dissimilarity matrix is reordered using the VAT procedure, which constructs an ordering based on a minimum spanning tree of the observations. The reordered matrix is visualized as a heatmap, where darker regions indicate smaller pairwise distances and lighter regions indicate greater dissimilarity.
+
+Distinct dark blocks along the main diagonal suggest groups of observations exhibiting similar environmental characteristics. The number and relative sizes of these blocks provide qualitative evidence of potential cluster structure within the dataset.
+
+VAT is used as an exploratory diagnostic rather than as a definitive method for selecting the number of clusters. Its findings are considered alongside quantitative clustering validation metrics when evaluating the K-Means and Fuzzy C-Means clustering results.
+
+\subsection{K-Means Clustering}
+
+K-Means is an unsupervised clustering algorithm that partitions observations into groups based on their similarity in feature space. Originally described by MacQueen \cite{MacQueen1967}, the algorithm iteratively assigns observations to the nearest cluster centroid and updates the centroids to minimize within-cluster variance.
+
+In this study, K-Means is applied to standardized space-weather observations to identify distinct environmental regimes based on geomagnetic activity, solar wind conditions, and solar radio flux (F10.7). Given $N$ observations and $K$ clusters, the objective function is defined as
+
+\begin{equation}
+J_{\mathrm{KM}} = \sum_{i=1}^{N}\sum_{k=1}^{K} z_{ik}\left\|\mathbf{w}_i-\boldsymbol{\mu}_k\right\|_2^2,
+\end{equation}
+
+where $\mathbf{w}_i$ represents the standardized environmental feature vector, $\boldsymbol{\mu}_k$ denotes the centroid of cluster $k$, and $z_{ik}\in\{0,1\}$ indicates whether observation $i$ belongs to cluster $k$, with each observation assigned to exactly one cluster.
+
+To determine an appropriate number of environmental regimes, K-Means clustering is evaluated over a range of $K=2$ to $K=15$. Each configuration is assessed using three internal clustering validation metrics: the Silhouette Coefficient, Davies-Bouldin Index, and Calinski-Harabasz Index. The Silhouette Coefficient measures the similarity of observations within their assigned clusters relative to neighboring clusters, with higher values indicating improved separation. The Davies-Bouldin Index evaluates within-cluster dispersion relative to between-cluster separation, with lower values indicating more distinct and compact clusters. The Calinski-Harabasz Index measures the ratio of between-cluster dispersion to within-cluster dispersion, with higher values indicating stronger cluster structure.
+
+Rather than selecting the number of clusters based solely on a single validation metric, the results are compared to identify configurations that provide a favorable tradeoff between cluster compactness, separation, and interpretability. Particular consideration is given to configurations containing more than two clusters to support the identification of multiple environmental states beyond a simple binary classification of space-weather conditions.
+
+The resulting cluster configurations are further examined by comparing the distributions and characteristic values of the underlying environmental features. This analysis evaluates whether the identified clusters correspond to distinguishable physical conditions, such as relatively quiet geomagnetic activity, elevated solar wind disturbances, or increased solar radio flux (F10.7). The final number of clusters is selected by balancing quantitative validation performance with the ability to distinguish multiple physically interpretable environmental regimes, rather than maximizing any individual metric.
+
+The resulting cluster assignments represent environmental regimes and are encoded as categorical indicator features for the XGBoost regression model. These features allow the model to evaluate whether environmental groupings provide additional predictive information for changes in satellite mean motion.
+
+
+
+\subsection{Fuzzy C-Means Clustering}
+
+Fuzzy C-Means (FCM) is an unsupervised clustering algorithm that extends conventional hard clustering by allowing observations to belong to multiple clusters with varying degrees of membership. As described by Bezdek et al. \cite{Bezdek1984}, FCM iteratively estimates cluster centroids and membership values to minimize a weighted within-cluster distance objective.
+
+In this study, FCM is applied to standardized space-weather observations to identify overlapping environmental regimes. Unlike K-Means, which assigns each observation to a single cluster, FCM represents the degree to which an observation corresponds to each environmental regime. Given $N$ observations and $K$ clusters, the objective function is defined as
+
+\begin{equation}
+J_{\mathrm{FCM}} = \sum_{i=1}^{N}\sum_{k=1}^{K} u_{ik}^{m}\left\|\mathbf{w}_i-\boldsymbol{\mu}_k\right\|_2^2,
+\end{equation}
+
+where $\mathbf{w}_i$ represents the standardized environmental feature vector, $\boldsymbol{\mu}_k$ denotes the centroid of cluster $k$, and $u_{ik}\in[0,1]$ represents the membership degree of observation $i$ in cluster $k$. The fuzzifier $m>1$ controls the degree of overlap between clusters, with membership values constrained such that
+
+\begin{equation}
+\sum_{k=1}^{K}u_{ik}=1.
+\end{equation}
+
+For this analysis, the fuzzifier is fixed at $m=2$ for all clustering configurations. This commonly used value provides a balance between hard cluster assignments and highly diffuse membership distributions, allowing observations near cluster boundaries to exhibit partial membership in multiple environmental regimes. Maintaining a constant fuzzifier ensures that differences in clustering validation metrics across configurations are attributable to changes in the number of clusters rather than changes in the degree of fuzziness.
+
+To determine an appropriate number of overlapping environmental regimes, FCM is evaluated across a range of $K=2$ to $K=15$ clusters. Each configuration is assessed using four fuzzy clustering validation metrics: the Fuzzy Partition Coefficient (FPC), Partition Entropy (PE), Xie-Beni Index (XB), and Modified Fuzzy Partition Coefficient (MPC). The FPC measures the degree of certainty in cluster membership assignments, with higher values indicating more distinct partitions. Partition Entropy quantifies uncertainty in the membership distribution, with lower values indicating less ambiguous assignments. The Xie-Beni Index evaluates cluster compactness relative to separation between cluster centroids, with lower values indicating more compact and well-separated clusters. The Modified Fuzzy Partition Coefficient adjusts the FPC to account for its dependence on the number of clusters, with higher values indicating stronger partition quality.
+
+The validation metrics are compared across candidate cluster counts to identify configurations that provide a favorable tradeoff between membership certainty, cluster compactness, separation, and interpretability. Rather than selecting the configuration that optimizes a single metric, particular consideration is given to solutions containing more than two clusters to support the identification of multiple environmental states beyond a binary classification of space-weather conditions.
+
+Candidate configurations are further evaluated by examining the distributions of the underlying environmental features and the membership characteristics of each cluster. This analysis assesses whether the identified fuzzy clusters represent distinguishable environmental regimes associated with variations in geomagnetic activity, solar wind conditions, and solar radio flux (F10.7). The final cluster count is selected from configurations with $K>2$ by balancing the four validation metrics with the physical interpretability of the resulting environmental regimes.
+
+The resulting membership values are supplied directly to the XGBoost regression model as continuous features. This representation preserves information about the degree of association with multiple environmental regimes and allows the model to evaluate whether overlapping environmental conditions provide additional predictive information for changes in satellite mean motion.
+
+\subsection{Cluster Validation and Environmental Regime Analysis}
+
+Following the selection of the K-Means and Fuzzy C-Means (FCM) clustering configurations, six complementary exploratory analyses were conducted to characterize the structure, physical characteristics, temporal behavior, and correspondence between the identified environmental regimes. These analyses included cluster distribution over time, cluster transition matrices, FCM membership confidence, K-Means versus FCM contingency tables, Principal Component Analysis (PCA) visualizations, and cluster feature heatmaps. Together, these methods were used to assess whether the selected clustering solutions represent distinguishable space-weather conditions and to investigate their potential usefulness as environmental features for subsequent satellite mean-motion prediction.
+
+\subsubsection{Cluster Distribution Over Time}
+
+The temporal distribution of the identified environmental regimes was examined by aggregating cluster assignments into chronological intervals for both K-Means and FCM. Within each interval, the relative frequency of each cluster was calculated by dividing the number of observations assigned to that cluster by the total number of observations in the interval. This normalization allows comparisons across intervals containing different numbers of observations. For FCM, hard cluster assignments were obtained by selecting the cluster with the highest membership degree. The resulting distributions were visualized over time to examine changes in the prevalence of individual environmental regimes and identify periods in which particular space-weather conditions became more or less dominant.
+
+\subsubsection{Cluster Transition Matrix}
+
+Cluster transition matrices were constructed from chronologically ordered environmental observations to investigate the persistence and transition behavior of the identified regimes. For each clustering method, transitions between consecutive cluster assignments were counted and normalized by the total number of outgoing transitions from each cluster. The resulting matrices represent empirical transition probabilities between environmental regimes. Diagonal elements indicate the relative frequency of remaining within the same regime, while off-diagonal elements indicate transitions between different regimes. This analysis was used to characterize the temporal stability of the identified clusters and compare the transition behavior of the K-Means and FCM representations.
+
+\subsubsection{FCM Membership Confidence}
+
+The uncertainty associated with FCM cluster assignments was examined by analyzing the maximum membership degree of each observation. Membership confidence was defined as
+
+\begin{equation}
+C_i = \max_{k=1,\ldots,K} u_{ik},
+\end{equation}
+
+where $C_i$ represents the membership confidence of observation $i$ and $u_{ik}$ denotes its membership degree in cluster $k$. Higher confidence values indicate stronger association with a single environmental regime, while lower values indicate greater ambiguity between overlapping regimes. Confidence distributions were evaluated separately for each assigned FCM cluster using density-normalized histograms with 40 bins. Each cluster distribution was normalized independently to facilitate comparison regardless of cluster population size. Descriptive statistics, including the mean, standard deviation, median, and quartiles, were calculated for each cluster to characterize differences in membership certainty. This analysis was used to assess the relative distinctiveness of the identified environmental regimes and identify clusters exhibiting greater overlap in the standardized space-weather feature space.
+
+\subsubsection{K-Means and FCM Contingency Table}
+
+Agreement between the K-Means and FCM clustering solutions was examined using a contingency table constructed from their respective hard cluster assignments. For FCM, each observation was assigned to the cluster corresponding to its maximum membership degree, while the complete membership vectors were retained for subsequent regression analysis. The contingency table summarizes the number of observations assigned to each combination of K-Means and FCM clusters, allowing similarities and differences between the clustering approaches to be examined. Because the algorithms were permitted to select different numbers of clusters, the analysis focused on correspondence between environmental groupings rather than direct agreement between numerical cluster labels.
+
+\subsubsection{PCA Cluster Visualization}
+
+Principal Component Analysis (PCA) was employed to project the standardized, high-dimensional environmental observations into a two-dimensional feature space for exploratory visualization. The first two principal components were used to construct scatter plots in which observations were colored according to their assigned K-Means and FCM clusters. These visualizations were used to examine the relative separation, overlap, and spatial distribution of the identified environmental regimes. Comparing the projections provided a qualitative assessment of differences in cluster structure between the two algorithms. PCA was used exclusively for exploratory visualization rather than as an independent measure of clustering performance.
+
+\subsubsection{Cluster Feature Heatmaps}
+
+Cluster feature heatmaps were generated to examine the environmental characteristics associated with each identified regime. For both K-Means and FCM, the mean standardized value of each environmental feature was calculated for observations assigned to each cluster. These values were arranged into matrices with clusters represented by rows and environmental features represented by columns. The resulting heatmaps were used to visualize differences in geomagnetic activity, solar wind conditions, and solar radio flux (F10.7) between environmental regimes. Positive and negative standardized feature values indicate measurements above and below the overall feature mean, respectively. This analysis supported the physical interpretation of the clusters by identifying the environmental variables that distinguish individual regimes and evaluating whether the selected clustering configurations represent meaningful differences in space-weather conditions.
+
+\subsection{XGBoost Regression}
+
+Extreme Gradient Boosting (XGBoost) is a supervised machine learning algorithm that constructs an ensemble of decision trees through iterative gradient boosting. As introduced by Chen and Guestrin \cite{chen2016xgboost}, XGBoost sequentially adds regression trees to minimize a regularized objective function, allowing the model to capture complex nonlinear relationships and interactions among input features.
+
+XGBoost predicts the change in mean motion between the input
+solution and the matched future solution. All configurations use
+four orbital predictors: input mean motion, eccentricity,
+inclination, and the SGP4 drag parameter $B^*$. Weather and cluster
+features are added according to the configurations in Table~I.
+
+The predicted change in mean motion is the sum of the outputs
+from an ensemble of regression trees:
+\begin{equation}
+    \widehat{\Delta n}_i = \sum_{k=1}^{M} f_k(x_i).
+\end{equation}
+Here, $x_i$ is the predictor vector for forecast pair $i$, and
+$f_k$ is the prediction from tree $k$. Training minimizes the
+sum of prediction loss and a tree-complexity penalty:
+\begin{equation}
+    L = \sum_{i=1}^{N} \ell(\Delta n_i, \widehat{\Delta n}_i)
+        + \sum_{k=1}^{M} \Omega(f_k),
+\end{equation}
+where $\ell$ is the prediction loss and $\Omega$ penalizes
+tree complexity.
+
+All model configurations use identical chronological training, validation, and testing partitions, forecast targets, and evaluation metrics. This consistent experimental framework enables direct comparison of the predictive contributions of raw environmental measurements, K-Means cluster assignments, and Fuzzy C-Means membership features.
+
+The tree-based structure of XGBoost is particularly suitable for this approach because it can represent nonlinear interactions between orbital parameters and environmental conditions. By incorporating environmental cluster assignments or fuzzy membership values as additional features, individual regression trees can learn conditional relationships associated with different space-weather regimes. This enables the model to account for variations in the relationship between environmental activity and orbital evolution without requiring predefined interaction terms. However, because XGBoost can also identify nonlinear relationships directly from the original environmental measurements, the benefit of clustering is evaluated experimentally rather than assumed.
+
+\section{Experimental Design}
+
+The experimental framework was designed to investigate whether the incorporation of space-weather environmental regimes improves the prediction of satellite mean motion. The experimental process consists of two primary components: the identification and characterization of environmental regimes using unsupervised clustering algorithms, and the subsequent integration of the resulting environmental features into a supervised XGBoost regression model. The following subsections describe the experimental procedures used to evaluate the clustering configurations and their application to satellite mean-motion prediction.
+
+\subsection{Exploratory Data Analysis of Orbital Elements}
+
+Exploratory Data Analysis (EDA) was conducted on the historical Space-Track orbital dataset to characterize the statistical properties, distributions, and relationships among the orbital parameters prior to supervised model development. The analysis was performed to identify potential data-quality concerns, evaluate feature variability, and investigate relationships between the orbital elements and the mean motion prediction target.
+
+Descriptive statistics were calculated for the numerical orbital parameters, including the number of valid observations, mean, standard deviation, minimum, median, and maximum values. Additional statistics, including variance, interquartile range, skewness, and kurtosis, were examined during exploratory analysis to identify highly dispersed, asymmetric, or heavy-tailed feature distributions. Missing values and extreme observations were also evaluated to identify potential data-quality issues and physically unusual orbital parameters.
+
+Histograms were generated for the numerical orbital features to examine their empirical distributions and identify potential multimodal behavior, skewness, and concentrations of observations within particular orbital regimes. These visualizations were used to characterize the representation of different orbital conditions within the historical dataset and to inform subsequent preprocessing decisions.
+
+Pairwise relationships between numerical features were evaluated using Pearson's product-moment correlation coefficient and Spearman's rank correlation coefficient. Pearson correlation was employed to quantify linear relationships between orbital parameters, while Spearman correlation was used to evaluate monotonic associations that may not be adequately represented by linear correlation. The resulting correlation matrices were visualized as heatmaps to identify strongly associated variables, potential feature redundancy, and relationships with mean motion.
+
+The combined descriptive, distributional, and correlation analyses provide a statistical characterization of the orbital dataset and support the selection and preparation of input features for the subsequent XGBoost regression experiments. Because several orbital parameters are mathematically related, correlation results were interpreted with consideration of the underlying orbital mechanics rather than as evidence of independent physical relationships.
+
+\subsection{Space-Weather Data Descriptive Statistical Analysis}
+
+Prior to clustering, an exploratory statistical analysis was conducted exclusively on the space-weather dataset to characterize the distribution, variability, completeness, and relationships of the environmental features. This analysis did not include satellite orbital parameters or derived clustering features. The analysis was implemented in Python using Jupyter Notebook and was intended to identify characteristics of the space-weather observations that could influence subsequent distance-based clustering algorithms.
+
+Descriptive statistics were calculated for each numerical space-weather feature, including the number of valid observations, missing values, percentage of missing observations, mean, median, standard deviation, variance, minimum, maximum, and range. Additional distributional statistics included the 5th and 95th percentiles, first quartile (25th percentile), second quartile (50th percentile), third quartile (75th percentile), and interquartile range (IQR). Skewness and kurtosis were calculated to characterize distributional asymmetry and tail behavior, while the coefficient of variation was used to examine relative variability where applicable. Potential outliers were identified and summarized by their frequency and percentage of observations.
+
+Histograms were generated for the numerical space-weather features to visualize their empirical distributions and identify potential asymmetry, multimodality, and extreme observations. These visualizations provided additional context for interpreting the descriptive statistics and assessing differences in the distributions of environmental measurements.
+
+A correlation matrix was constructed to examine pairwise relationships between numerical space-weather features. The resulting heatmap was used to identify strongly correlated variables and potential redundancy within the environmental dataset. Particular consideration was given to relationships between geomagnetic activity, solar wind parameters, and solar radio flux (F10.7), as correlated variables may influence the relative contribution of environmental characteristics to Euclidean-distance-based clustering.
+
+The descriptive statistical results, histograms, and correlation analysis were examined to inform the interpretation of the subsequent clustering experiments. These analyses provided an initial characterization of the space-weather feature space and supported the evaluation of data quality, feature variability, and potential clustering behavior prior to the application of Visual Assessment of Tendency (VAT), K-Means, and Fuzzy C-Means.
+
+
+\subsection{Space-Weather Data Cleaning and Preprocessing}
+
+Following the descriptive statistical analysis, the space-weather dataset was cleaned to remove observations containing missing environmental measurements prior to the application of the unsupervised clustering algorithms. The original dataset contained 8,760 hourly observations and 13 fields, including eight numerical environmental measurements, temporal information, source identifiers, and data-quality information.
+
+The \texttt{available\_at\_utc} column was removed because it was not required for the environmental clustering analysis. Missing values were then evaluated across the remaining fields. The interplanetary magnetic field magnitude (\texttt{bt\_nt}) and north-south magnetic field component (\texttt{bz\_gsm\_nt}) each contained 48 missing observations (0.548\%), while proton density (\texttt{proton\_density\_cm3}) and solar wind speed (\texttt{solar\_wind\_speed\_kms}) each contained 61 missing observations (0.696\%). The remaining environmental measurements contained no missing values.
+
+Complete-case filtering was applied to remove observations containing one or more missing environmental measurements. This process removed 73 observations, representing 0.83\% of the original dataset, and retained 8,687 observations (99.17\%). The number of removed observations was smaller than the sum of individual feature-level missing counts because some observations contained missing values in multiple environmental fields.
+
+The cleaned dataset was saved in Apache Parquet format as \texttt{omni2\_clean.parquet} for subsequent processing. This dataset was used as the input to the environmental clustering workflow, ensuring that the clustering algorithms operated on observations with complete environmental measurements.
+
+
+\subsection{Space-Weather Clustering Experimental Design}
+
+The space-weather clustering experiments were implemented in Python using Jupyter Notebook to provide a computational environment for data preprocessing, clustering, validation, and exploratory data analysis. The experimental workflow consisted of four primary stages: preliminary cluster tendency assessment, clustering configuration evaluation, environmental regime selection, and exploratory analysis of the selected clustering solutions.
+
+Initially, Visual Assessment of Tendency (VAT) was applied to the standardized space-weather dataset to investigate the presence of potential cluster structure prior to model fitting. The resulting dissimilarity heatmap was visually examined to identify patterns of similarity between environmental observations and assess whether the data exhibited characteristics consistent with multiple enviroenmntal regimes. This preliminary analysis provided qualitative context for the subsequent clustering experiments. Due to the computational requirements associated with constructing the pairwise distance matrix, VAT was performed on a subset of 1,000 space-weather observations.
+
+K-Means and Fuzzy C-Means (FCM) were independently evaluated over a range of cluster counts from $K=2$ to $K=15$. For each candidate cluster count, five clustering runs were performed using the fixed random seeds $\{42, 559, 822, 923, 98\}$ to investigate variability associated with algorithm initialization and identify favorable clustering solutions. The same set of random seeds was used for both algorithms to provide a consistent and reproducible experimental procedure. This resulted in 70 clustering runs per algorithm and 140 total clustering runs across both methods. For FCM, the fuzzifier was held constant at $m=2$ throughout the experiments to maintain a consistent degree of membership fuzziness across candidate configurations.
+
+Each K-Means run was evaluated using the Silhouette Coefficient, Davies-Bouldin Index, and Calinski-Harabasz Index. Each FCM run was evaluated using the Fuzzy Partition Coefficient, Partition Entropy, Xie-Beni Index, and Modified Fuzzy Partition Coefficient. The resulting validation metrics were recorded in comparative tables for all candidate cluster counts and random seeds. Higher Silhouette, Calinski-Harabasz, Fuzzy Partition Coefficient, and Modified Fuzzy Partition Coefficient values were considered favorable, while lower Davies-Bouldin, Partition Entropy, and Xie-Beni values were preferred.
+
+The validation results from all five random seeds were inspected independently rather than averaged across repeated experiments. Candidate cluster counts were evaluated by comparing the individual validation metrics and identifying configurations that provided favorable tradeoffs between cluster compactness, separation, membership certainty, and interpretability. Particular consideration was given to configurations containing more than two clusters to support the identification of multiple environmental states beyond a binary classification of space-weather conditions.
+
+Following the selection of an appropriate cluster count for each algorithm, the five individual runs corresponding to the selected configuration were compared to identify the most favorable solution based on the combined validation metrics. The final solution was selected through comparative evaluation of the metrics and the physical characteristics of the resulting environmental groupings rather than optimization of a single metric. The selected K-Means and FCM solutions were retained for subsequent exploratory analysis and integration into the combined space-weather and environmental-regime dataset.
+
+Additional exploratory data analysis was conducted on the selected clustering solutions to characterize the identified environmental regimes. Six complementary analyses were performed: cluster distribution over time, cluster transition matrices, FCM membership confidence distributions, K-Means versus FCM contingency tables, Principal Component Analysis (PCA) visualizations, and cluster feature heatmaps. These analyses were used to investigate temporal changes in regime prevalence, persistence of cluster assignments, membership ambiguity, correspondence between clustering algorithms, geometric separation in the environmental feature space, and differences in the underlying space-weather characteristics.
+
+The exploratory results were examined to determine whether the selected clustering solutions represented distinguishable and physically interpretable environmental regimes. The full-year exploratory analysis used four K-means clusters and
+three FCM clusters to characterize environmental regimes. For the
+primary forecasting comparison, we fitted preprocessing and
+clustering on training-period weather states using three K-means
+clusters and two FCM clusters. For the validation sensitivity
+analysis, we repeated the training-period fits with four K-means
+clusters and three FCM clusters.
+
+\subsection{XGBoost Regression Experimental Design}
+
+This experiment investigates the prediction of changes in TLE-derived mean motion approximately 24 hours into the future. To evaluate the effectiveness of different feature configurations, an orbital-only XGBoost regression model is first established and compared against a persistence baseline, which assumes no change in mean motion. Raw environmental measurements are then introduced to evaluate whether space-weather information improves predictive performance and to establish an additional baseline against which cluster-augmented configurations can be evaluated. By systematically varying the input feature sets, the experiment aims to isolate the individual and combined contributions of raw environmental measurements and cluster-derived feature representations to forecasting performance.
+
+To accomplish this, six XGBoost model configurations are evaluated, each incorporating a different combination of input features. All six configurations include the same four orbital predictors: mean motion, eccentricity, inclination, and the drag parameter $B^*$. Additional configurations incorporate raw space-weather measurements (eight features), cluster-derived features, or a combination of both. K-means contributes three additional features through one-hot encoding to avoid imposing an artificial numerical ordering on the clusters. FCM contributes two additional features by retaining the membership degrees of each observation, preserving information about its association with overlapping environmental regimes. The six model configurations are summarized in Table~\ref{tab:model_configurations}.
+
+\begin{table}[!t]
+    \centering
+    \caption{XGBoost Feature Configurations}
+    \label{tab:model_configurations}
+    \footnotesize
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular}{lccccc}
+        \hline
+        Model & Orbital & Weather & K-means & FCM & Total \\
+        \hline
+        M0 & Yes & --  & --  & --  & 4  \\
+        M1 & Yes & Yes & --  & --  & 12 \\
+        M2 & Yes & --  & Yes & --  & 7  \\
+        M3 & Yes & --  & --  & Yes & 6  \\
+        M4 & Yes & Yes & Yes & --  & 15 \\
+        M5 & Yes & Yes & --  & Yes & 14 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+The 2025 dataset was partitioned chronologically, with the first eight months allocated to training, the subsequent two months to validation, and the final two months to testing. Chronological partitioning was preferred over random partitioning to mitigate temporal data leakage arising from dependencies between successive TLE observations and overlapping forecast pairs. The training dataset was used to learn predictive relationships and construct regression trees, while the validation dataset was used to guide early stopping and model configuration decisions. The testing dataset was used to evaluate the resulting models on subsequent observations. Forecast pairs crossing partition boundaries were excluded to prevent target observations from belonging to subsequent partitions. The resulting partition sizes are summarized in Table~\ref{tab:dataset_partitions}.
+
+\begin{table}[!t]
+    \centering
+    \caption{Chronological Dataset Partitioning}
+    \label{tab:dataset_partitions}
+    \footnotesize
+    \begin{tabular}{llr}
+        \hline
+        Partition & Period (2025) & Forecast Pairs \\
+        \hline
+        Training   & Jan.--Aug. & 4,363,111 \\
+        Validation & Sep.--Oct. & 1,147,047 \\
+        Testing    & Nov.--Dec. & 1,333,191 \\
+        \hline
+        Total      &            & 6,843,349 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Consistent XGBoost hyperparameters were maintained across all six configurations to support controlled feature ablation, with the input feature sets serving as the primary experimental variable. Early stopping was employed to select the boosting iteration that minimized validation mean absolute error (MAE), terminating training after a predefined number of consecutive rounds without improvement. A maximum number of boosting rounds was also established to bound computational costs. Consistent training settings, chronological dataset partitions, and a fixed random seed were used to support fair comparisons and experimental reproducibility. The final XGBoost hyperparameters are summarized in Table~\ref{tab:xgboost_hyperparameters}.
+
+\begin{table}[!t]
+    \centering
+    \caption{Final XGBoost Training Hyperparameters}
+    \label{tab:xgboost_hyperparameters}
+    \footnotesize
+    \begin{tabular}{ll}
+        \hline
+        Hyperparameter & Value \\
+        \hline
+        Optimization objective    & Squared error \\
+        Validation metric         & MAE \\
+        Maximum tree depth        & 4 \\
+        Learning rate             & 0.05 \\
+        Row subsampling           & 0.8 \\
+        Column subsampling        & 0.8 \\
+        Maximum boosting rounds   & 3,000 \\
+        Early stopping patience   & 100 rounds \\
+        Random seed               & 42 \\
+        Tree construction method  & Histogram-based \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Mean absolute error (MAE) was selected as the primary evaluation metric due to its reduced sensitivity to extreme prediction errors relative to root mean squared error (RMSE). RMSE was included as a complementary metric to characterize the influence of larger prediction errors, particularly when comparing models with similar MAE values. The coefficient of determination ($R^2$) was calculated to evaluate predictive performance relative to predicting the mean target value, using changes in mean motion as the target variable. The 90th and 99th percentiles (P90 and P99) of absolute prediction errors were also examined to characterize the upper tail of the error distribution. Finally, pairwise win rates were calculated to distinguish the frequency of predictive improvements from their magnitude, as a model may outperform a reference model on a majority of forecast pairs while exhibiting greater overall error.
+
+Initially, the maximum number of boosting rounds was set to 1,500, with an early stopping patience of 25 rounds. Preliminary experiments raised concerns that the relatively short patience period could prematurely terminate training for certain feature configurations. To investigate this possibility, the patience was increased to 100 rounds, allowing additional opportunities for improvement in validation MAE. Under the extended patience setting, the orbital-only model (M0) reached the maximum number of boosting rounds, motivating a further increase in the training ceiling to 3,000 rounds. Under the revised protocol, all configurations terminated through early stopping rather than reaching the training ceiling. These investigations were conducted to reduce the influence of premature training termination and support a more meaningful comparison of the feature configurations.
+
+To investigate sensitivity to cluster count selection, two sets of clustering configurations were evaluated: the primary configurations of $K=3$ for K-means and $K=2$ for FCM, and alternative configurations of $K=4$ and $K=3$, respectively. Stronger internal clustering validation metrics do not necessarily imply improved forecasting performance, as these metrics characterize the structure of the environmental feature space rather than its predictive utility. The alternative cluster counts were motivated by the full-year exploratory clustering analysis, which emphasized the identification of physically interpretable environmental regimes. To maintain temporal separation and ensure comparable experimental conditions, the alternative clustering configurations were refitted using the same training-period observations and preprocessing procedures as the primary configurations. Their predictive performance was subsequently assessed using the validation dataset without incorporating the testing dataset into the comparison.
+
+Initial experiments incorporating raw space-weather data operated under the assumption that preceding hourly OMNI2 records contained completed environmental measurements. However, further investigation revealed that certain environmental features represented three-hourly or daily measurements rather than hourly measurements. This introduced potential temporal data leakage, as some recorded values incorporated information from beyond the forecast origin, despite chronological dataset partitioning. To address this issue, the temporal alignment procedure was revised to use the previous completed hour for hourly measurements, the most recently completed three-hour interval for Kp and ap, and the previous UTC calendar day's measurement for F10.7. This approach intentionally traded measurement freshness for temporal integrity, reducing the risk of incorporating future environmental information. Although the revised procedure accounted for nominal measurement timing, actual publication timestamps were not independently verified.
+
+\section{Results}
+
+\subsection{Orbital Dataset Characteristics}
+
+The historical Space-Track dataset contains 20,779,579 orbital records collected over the study period. Descriptive statistics were calculated for nine numerical orbital parameters, as summarized in Table~\ref{tab:orbital_descriptives}. All nine parameters contained valid numerical entries for the complete set of records, with no missing values identified in the analyzed dataset.
+
+Mean motion exhibited a mean of 13.18 revolutions per day and a median of 14.76 revolutions per day, with a standard deviation of 4.05 revolutions per day. The difference between the mean and median, together with a skewness coefficient of $-2.37$, indicates a negatively skewed distribution. The observed mean motion values ranged from approximately 0.003 to 18.15 revolutions per day, reflecting a broad representation of orbital periods.
+
+Orbital eccentricity exhibited a mean of 0.0301 and a median of 0.000723, indicating a substantial concentration of observations associated with near-circular orbits. The eccentricity distribution was strongly positively skewed, with a skewness coefficient of 4.80, and included values approaching unity. Orbital inclination exhibited a mean of 66.88 degrees and a standard deviation of 28.04 degrees, with observed values ranging from approximately 0 to 153.72 degrees.
+
+The right ascension of the ascending node exhibited a mean of 180.41 degrees and a standard deviation of 107.59 degrees, while the argument of perigee and mean anomaly exhibited means of 170.28 and 189.69 degrees, respectively. These angular parameters spanned nearly the complete 0--360 degree interval. Their arithmetic means and standard deviations are reported descriptively, although interpretation is limited by the periodic nature of angular measurements.
+
+The B* drag parameter and mean motion derivative fields exhibited substantial differences between their central tendencies and extreme values. The B* parameter had a median of $2.01\times10^{-4}$ and a maximum of 37.43, with a skewness coefficient of 572.89. Similarly, the first mean motion derivative field exhibited a skewness coefficient of 65.93, while the second derivative field exhibited a skewness coefficient of 360.33. The second derivative field had a median of zero, indicating that at least half of the observations were concentrated at or around zero. These highly asymmetric distributions suggest that extreme values may substantially influence variance-based statistics and linear correlation measurements.
+
+The descriptive analysis demonstrates substantial variation in orbital characteristics across the historical dataset, including strongly skewed distributions and extreme observations in several parameters. These characteristics motivate additional examination of feature distributions and the use of robust evaluation procedures during subsequent supervised regression experiments.
+
+\begin{table}[!t]
+\caption{Descriptive Statistics of Orbital Parameters}
+\label{tab:orbital_descriptives}
+\centering
+\tiny
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Parameter & Mean & Std. & Median & Min & Max \\
+\midrule
+$n$ & 13.18 & 4.05 & 14.76 & 0.003 & 18.15 \\
+$\dot{n}/2$ & $9.18e{-5}$ & $2.92e{-3}$ & $8.10e{-6}$ & -0.731 & 1.00 \\
+$\ddot{n}/6$ & $5.67e{-6}$ & $7.98e{-4}$ & 0 & $-6.93e{-5}$ & 0.618 \\
+$B^*$ & $6.37e{-4}$ & $1.62e{-2}$ & $2.01e{-4}$ & -3.185 & 37.43 \\
+$i$ & 66.88 & 28.04 & 70.00 & 0.0001 & 153.72 \\
+$\Omega$ & 180.41 & 107.59 & 179.19 & 0 & 360.00 \\
+$e$ & 0.0301 & 0.1227 & 0.0007 & 0 & 0.9968 \\
+$\omega$ & 170.28 & 98.85 & 152.23 & 0.0001 & 360.00 \\
+$M$ & 189.69 & 101.28 & 209.25 & 0 & 360.00 \\
+\bottomrule
+\end{tabular}
+\vspace{1mm}
+\parbox{\columnwidth}{\tiny
+$n$: mean motion (rev/day);
+$\dot{n}/2$: first derivative field (rev/day$^2$);
+$\ddot{n}/6$: second derivative field (rev/day$^3$);
+$B^*$: SGP4 drag parameter;
+$i$: inclination;
+$\Omega$: RAAN;
+$e$: eccentricity;
+$\omega$: argument of perigee;
+$M$: mean anomaly.
+Angular parameters are reported in degrees.
+}
+\end{table}
+
+\subsubsection{Orbital Parameter Distributions}
+
+The distributions of the orbital parameters are presented in Fig.~\ref{fig:orbital_histograms}. Mean motion exhibits a nonuniform distribution, with a substantial concentration of observations between approximately 13 and 16 revolutions per day and additional populations at lower mean motion values. This distribution indicates that the dataset contains multiple orbital regimes, with a considerable representation of objects in low Earth orbit.
+
+Orbital inclination exhibits several pronounced concentrations, particularly near 50--55 degrees and 95--100 degrees. These concentrations suggest that the dataset includes substantial populations of satellites occupying similar orbital inclination regimes. The right ascension of the ascending node (RAAN) exhibits a comparatively broad distribution across its angular range, whereas the argument of perigee and mean anomaly exhibit distinct concentrations near approximately 90 and 270 degrees.
+
+Eccentricity is strongly concentrated near zero, indicating that near-circular orbits constitute a substantial portion of the dataset. A smaller number of observations exhibit significantly higher eccentricity values. The B* drag parameter and mean motion derivative fields also exhibit highly concentrated distributions, with extreme values extending beyond the principal concentration of observations. These characteristics indicate that additional examination of feature scaling, numerical precision, and extreme observations may be beneficial during supervised model development.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/TLEHistograms.png}
+\caption{Histograms of the numerical orbital parameters obtained from the historical Space-Track dataset. The distributions illustrate concentrations associated with different orbital populations and the presence of highly skewed features.}
+\label{fig:orbital_histograms}
+\end{figure*}
+
+\subsubsection{Pearson Correlation Analysis}
+
+The Pearson correlation matrix is presented in Fig.~\ref{fig:orbital_pearson}. Mean motion exhibits a moderate positive linear correlation with inclination ($r=0.56$) and a moderate negative linear correlation with eccentricity ($r=-0.51$). These relationships reflect differences in the orbital characteristics represented within the historical dataset.
+
+A relatively strong negative correlation is observed between argument of perigee and mean anomaly ($r=-0.72$). In contrast, most remaining orbital parameter pairs exhibit weak linear correlations, with coefficients close to zero. In particular, the B* drag parameter and mean motion derivative fields exhibit limited linear association with the majority of the other orbital parameters.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/TLEPearsonsCorrelationMatrix.png}
+\caption{Pearson correlation matrix of the numerical orbital parameters. Positive and negative coefficients indicate the direction and strength of linear relationships between features.}
+\label{fig:orbital_pearson}
+\end{figure*}
+
+\subsubsection{Spearman Rank Correlation Analysis}
+
+The Spearman rank correlation matrix is presented in Fig.~\ref{fig:orbital_spearman}. Several relationships differ substantially from those observed using Pearson correlation, suggesting the presence of monotonic associations that are not adequately characterized by linear correlation.
+
+The strongest positive rank correlation is observed between the B* drag parameter and the first mean motion derivative ($\rho=0.85$), compared with a Pearson coefficient of $r=0.17$. This difference indicates a strong monotonic association despite a comparatively weak linear relationship. Mean motion and its first derivative exhibit a moderate positive rank correlation ($\rho=0.41$), while their Pearson correlation is approximately $r=0.01$.
+
+Mean motion and eccentricity exhibit a moderate negative rank correlation ($\rho=-0.58$), consistent with the direction of the Pearson result. However, the relationship between mean motion and inclination differs substantially, with a Pearson coefficient of $r=0.56$ and a Spearman coefficient of $\rho=-0.06$. This difference suggests that their association is not consistently monotonic across the observed orbital population.
+
+The negative association between argument of perigee and mean anomaly remains consistent across both correlation methods, with coefficients of approximately $-0.72$. Additional moderate positive rank correlations are observed between eccentricity and inclination ($\rho=0.37$), eccentricity and B* ($\rho=0.36$), and inclination and B* ($\rho=0.36$).
+
+These findings demonstrate that linear correlation alone does not fully characterize the statistical relationships among the orbital parameters. The observed differences between Pearson and Spearman coefficients support the use of nonlinear regression methods, such as XGBoost, to investigate potentially complex relationships between orbital features and future mean motion.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/TLESpearmanCorrelationMatrix.png}
+\caption{Spearman rank correlation matrix of the numerical orbital parameters. The coefficients characterize monotonic relationships and highlight associations that differ from the Pearson correlation results.}
+\label{fig:orbital_spearman}
+\end{figure*}
+
+\subsection{Space-Weather Descriptive Statistical Analysis}
+
+Descriptive statistical analysis was performed on the space-weather dataset to evaluate the completeness, variability, and distributional characteristics of the environmental measurements prior to clustering. The dataset contained 8,760 hourly observations across eight environmental variables representing interplanetary magnetic field conditions, solar wind properties, geomagnetic activity, and solar radio flux. The descriptive statistics are summarized in Table~\ref{tab:weather_statistics}, while the corresponding feature distributions and correlation matrix are presented in Figs.~\ref{fig:weather_histograms} and~\ref{fig:weather_correlation}, respectively.
+
+\begin{table*}[!t]
+\centering
+\caption{Descriptive Statistics of Space-Weather Environmental Features}
+\label{tab:weather_statistics}
+\begin{tabular}{lrrrrrrr}
+\hline
+\textbf{Feature} & \textbf{Mean} & \textbf{Median} & \textbf{Std. Dev.} & \textbf{Min} & \textbf{Max} & \textbf{Skewness} & \textbf{Missing (\%)} \\
+\hline
+$B_T$ (nT) & 6.760 & 6.000 & 3.371 & 0.600 & 48.200 & 2.511 & 0.548 \\
+$B_z$ (nT) & -0.082 & -0.050 & 3.533 & -32.600 & 17.800 & -0.199 & 0.548 \\
+Proton density (cm$^{-3}$) & 6.107 & 4.400 & 5.355 & 0.100 & 70.300 & 3.239 & 0.696 \\
+Solar wind speed (km/s) & 489.874 & 468.000 & 108.901 & 281.000 & 1092.000 & 0.895 & 0.696 \\
+Kp & 2.532 & 2.300 & 1.356 & 0.000 & 8.700 & 0.558 & 0.000 \\
+Dst (nT) & -14.685 & -11.000 & 23.188 & -217.000 & 58.000 & -1.972 & 0.000 \\
+ap & 15.445 & 9.000 & 18.732 & 0.000 & 300.000 & 5.480 & 0.000 \\
+F10.7 (sfu) & 154.726 & 154.400 & 28.110 & 112.200 & 322.500 & 1.049 & 0.000 \\
+\hline
+\end{tabular}
+\end{table*}
+
+The dataset exhibited a high degree of completeness across the environmental measurements. The interplanetary magnetic field magnitude ($B_T$) and north-south magnetic field component ($B_z$) each contained 48 missing observations (0.548\%), while proton density and solar wind speed each contained 61 missing observations (0.696\%). The remaining environmental variables contained no missing observations. These results indicate that missing data represented a relatively small proportion of the overall observation period.
+
+Following the initial descriptive analysis, complete-case filtering was performed to remove observations containing missing environmental measurements. Of the original 8,760 observations, 73 were excluded, resulting in a cleaned dataset of 8,687 observations and a retention rate of 99.17\%. The cleaned dataset was subsequently used for VAT, K-Means, and Fuzzy C-Means analyses.
+
+The environmental measurements exhibited substantial variability across the observation period. The Kp index ranged from 0.0 to 8.7, with a mean of 2.532, indicating that the dataset included both quiet and highly disturbed geomagnetic conditions. Similarly, the Dst index ranged from -217 to 58 nT, with a mean of -14.685 nT, reflecting periods of enhanced geomagnetic disturbance. Solar wind speed ranged from 281 to 1,092 km/s, while proton density varied between 0.1 and 70.3 cm$^{-3}$, demonstrating considerable variation in the upstream solar wind environment.
+
+Several environmental variables exhibited asymmetric distributions. The ap index demonstrated the highest positive skewness (5.480), followed by proton density (3.239) and interplanetary magnetic field magnitude (2.511). In contrast, the Dst index exhibited negative skewness (-1.972), indicating a longer tail toward strongly negative geomagnetic disturbance values. These distributional characteristics suggest that extreme environmental observations occur less frequently than the more typical conditions represented near the central portions of the distributions.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/OMNIHistograms.png}
+\caption{Histograms of the space-weather environmental variables, illustrating their empirical distributions, variability, and asymmetric behavior.}
+\label{fig:weather_histograms}
+\end{figure*}
+
+The histograms presented in Fig.~\ref{fig:weather_histograms} provide a visual representation of the environmental feature distributions. The descriptive statistics indicate that several measurements are concentrated around relatively moderate values, with extended tails associated with less frequent extreme conditions. These distributional characteristics are relevant to environmental clustering because observations representing elevated solar wind or geomagnetic activity may occupy distinct regions of the environmental feature space.
+
+Potential outliers were also identified across multiple environmental measurements. The ap index exhibited the largest proportion of flagged observations (8.185\%), followed by proton density (7.081\%) and interplanetary magnetic field magnitude (5.338\%). The Dst index contained 346 flagged observations (3.950\%), while solar wind speed contained 106 (1.218\%). Although these observations were identified as statistical outliers, they may represent physically meaningful periods of elevated solar or geomagnetic activity rather than erroneous measurements.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/CorrelationMatrix.png}
+\caption{Correlation matrix of the space-weather environmental variables, illustrating pairwise relationships among the environmental measurements.}
+\label{fig:weather_correlation}
+\end{figure}
+
+The correlation matrix shown in Fig.~\ref{fig:weather_correlation} was examined to assess relationships and potential redundancy among the environmental measurements. Correlation analysis is particularly relevant to the subsequent application of K-Means and Fuzzy C-Means because both methods utilize distances within the environmental feature space. Strong relationships between variables may cause related environmental characteristics to contribute jointly to the calculated distances, potentially influencing the resulting cluster assignments and membership distributions.
+
+Overall, the descriptive statistical results demonstrate that the space-weather dataset contains a broad range of environmental conditions, including relatively quiet periods, enhanced solar wind activity, and geomagnetic disturbances. The observed variability, asymmetric distributions, and extreme measurements provide a basis for investigating whether the environmental observations exhibit distinguishable clustering tendencies. These findings establish the statistical context for the subsequent Visual Assessment of Tendency (VAT), K-Means, and Fuzzy C-Means analyses.
+
+
+The \texttt{missing\_feature\_count} field was included in the initial descriptive statistical analysis to characterize the completeness of the original space-weather dataset. However, this field was excluded from the environmental feature set used for clustering because it represents data quality rather than a physical space-weather measurement. Following complete-case filtering, the resulting dataset contained 8,687 observations with no missing environmental measurements. The eight physical environmental variables were retained for the subsequent VAT, K-Means, and Fuzzy C-Means analyses.
+
+
+\subsection{Space-Weather Cluster Tendency Analysis}
+
+Visual Assessment of Tendency (VAT) was applied to the standardized space-weather dataset to investigate whether the environmental observations exhibited a natural clustering structure. The resulting reordered Euclidean distance matrix is presented in Fig.~\ref{fig:vat_original}. In the VAT representation, darker regions correspond to smaller pairwise distances between observations, while brighter regions indicate greater dissimilarity. Potential clusters are identified by examining relatively dark, approximately square regions along the main diagonal of the reordered distance matrix.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/VATOMNI.png}
+    \caption{Original VAT visualization of the standardized space-weather observations using reordered Euclidean distances. Darker regions indicate greater similarity between observations.}
+    \label{fig:vat_original}
+\end{figure}
+
+The original VAT visualization exhibited a nonuniform distance structure, with several darker regions concentrated near the upper-left portion of the diagonal and progressively brighter regions toward the lower-right portion of the matrix. This pattern suggests that the environmental observations do not form a completely homogeneous feature space. Instead, subsets of observations exhibit comparatively greater similarity, providing visual evidence of potential clustering tendencies within the space-weather measurements.
+
+Two interpretations of the VAT visualization were examined to assess plausible environmental cluster structures. The first interpretation, shown in Fig.~\ref{fig:vat_k4}, identified four candidate regions along the reordered diagonal. These regions were selected based on visually distinguishable areas of relatively low pairwise distance and their potential interpretation as meaningful environmental groupings.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/VATOMNIK4.png}
+    \caption{VAT visualization with four candidate cluster regions highlighted along the reordered distance matrix diagonal.}
+    \label{fig:vat_k4}
+\end{figure}
+
+A second interpretation, presented in Fig.~\ref{fig:vat_k7}, identified seven candidate regions by including additional smaller structures along the diagonal. These additional regions suggest that the environmental feature space may contain finer subdivisions within the broader groupings. However, several of these regions are relatively small and less visually distinct, making it difficult to determine whether they represent separate environmental regimes or subdivisions of larger groups based solely on the VAT visualization.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/VATOMNIK7.png}
+    \caption{VAT visualization with seven candidate cluster regions highlighted, illustrating a finer interpretation of the potential environmental clustering structure.}
+    \label{fig:vat_k7}
+\end{figure}
+
+The four-cluster interpretation was selected as the preferred visual grouping for the subsequent clustering analysis. This selection represented a balance between identifying distinguishable environmental structures and avoiding excessive subdivision of the observed feature space. Accordingly, $K=4$ was adopted as the candidate cluster count supported by the VAT analysis. Because VAT provides a qualitative assessment of clustering tendency rather than a definitive optimization criterion, this selection was considered alongside the quantitative clustering validation metrics used in the subsequent K-Means and Fuzzy C-Means experiments.
+
+Overall, the VAT results provided visual evidence of heterogeneous structure within the space-weather dataset and supported the investigation of multiple environmental regimes. The identification of four candidate regions established an initial basis for interpreting the clustering results and examining whether the resulting groups corresponded to distinguishable space-weather conditions.
+
+
+\subsection{K-Means Clustering Results}
+
+K-Means clustering was evaluated on the standardized space-weather dataset to identify candidate environmental regimes. The number of clusters was varied from $K=2$ to $K=15$, with five experimental runs performed using fixed random seeds of 42, 559, 822, 923, and 98. Clustering performance was assessed using inertia, Silhouette Score, Davies--Bouldin Index, and Calinski--Harabasz Index. The results from Run 5, corresponding to random seed 98, are presented in Table~\ref{tab:kmeans_results}.
+
+\begin{table*}[!t]
+\centering
+\caption{K-Means Clustering Validation Results for Run 5 (Random Seed 98)}
+\label{tab:kmeans_results}
+\begin{tabular}{ccccc}
+\hline
+\textbf{Clusters ($K$)} & \textbf{Inertia} & \textbf{Silhouette Score} & \textbf{Davies--Bouldin} & \textbf{Calinski--Harabasz} \\
+\hline
+2  & 56103.022 & 0.4374 & 1.2606 & 2862.9609 \\
+3  & 47847.708 & 0.2772 & 1.3534 & 2427.4399 \\
+\textbf{4} & \textbf{40285.347} & \textbf{0.2904} & \textbf{1.2261} & \textbf{2465.1523} \\
+5  & 36235.349 & 0.2175 & 1.3442 & 2297.8723 \\
+6  & 33629.007 & 0.2163 & 1.3741 & 2115.1039 \\
+7  & 31607.060 & 0.2193 & 1.3519 & 1967.6749 \\
+8  & 29746.385 & 0.1639 & 1.4010 & 1869.4242 \\
+9  & 28289.121 & 0.1649 & 1.4329 & 1775.6984 \\
+10 & 27033.506 & 0.1529 & 1.4366 & 1696.2881 \\
+11 & 26005.336 & 0.1522 & 1.3877 & 1621.1426 \\
+12 & 25099.502 & 0.1433 & 1.4654 & 1555.2377 \\
+13 & 24323.063 & 0.1464 & 1.4419 & 1494.0440 \\
+14 & 23581.806 & 0.1490 & 1.4232 & 1443.2775 \\
+15 & 22889.017 & 0.1476 & 1.4058 & 1399.3467 \\
+\hline
+\end{tabular}
+\end{table*}
+
+The evaluation demonstrated that clustering performance varied substantially with the number of selected clusters. The highest Silhouette Score (0.4374) and Calinski--Harabasz Index (2862.9609) were obtained at $K=2$, indicating that a two-cluster solution provided the strongest separation according to these metrics. However, the VAT analysis suggested the presence of additional distinguishable structures within the environmental feature space, motivating the examination of configurations containing more than two clusters.
+
+At $K=4$, the Silhouette Score increased from 0.2772 at $K=3$ to 0.2904, while the Calinski--Harabasz Index increased from 2427.4399 to 2465.1523. This local improvement is notable because both metrics generally declined as the number of clusters increased across the evaluated range. The Davies--Bouldin Index also decreased from 1.3534 at $K=3$ to 1.2261 at $K=4$, representing the lowest value among all evaluated cluster counts in Run 5. These simultaneous improvements indicate that the four-cluster configuration achieved a favorable balance of within-cluster cohesion and between-cluster separation relative to neighboring configurations.
+
+For configurations with $K>4$, the Silhouette Score and Calinski--Harabasz Index generally decreased, while the Davies--Bouldin Index increased. Although inertia decreased monotonically from 56103.022 at $K=2$ to 22889.017 at $K=15$, this behavior is expected because increasing the number of clusters reduces the within-cluster sum of squared distances. Consequently, inertia alone was not used to determine the preferred number of environmental regimes.
+
+The five experimental runs produced highly consistent results at $K=4$, suggesting limited sensitivity to the evaluated random initializations. Across the five runs, the Silhouette Score ranged from 0.2904 to 0.2913, the Davies--Bouldin Index ranged from 1.2259 to 1.2262, and the Calinski--Harabasz Index ranged from 2465.1051 to 2465.1523. Run 5, using random seed 98, was selected for the subsequent environmental regime analysis because it provided a competitive balance across the validation metrics, including the highest Calinski--Harabasz Index among the five $K=4$ runs. Although its Silhouette Score and Davies--Bouldin Index were not the best across all initializations, the differences were small, indicating broadly comparable clustering quality.
+
+Based on the VAT visualization, the local improvement in multiple clustering validation metrics at $K=4$, and the consistency observed across random initializations, the four-cluster configuration from Run 5 was retained for subsequent analysis. The resulting cluster assignments were used to characterize the distribution, temporal behavior, and environmental properties of the identified space-weather regimes.
+
+\subsection{Fuzzy C-Means Clustering Results}
+
+Fuzzy C-Means (FCM) clustering was evaluated on the standardized space-weather dataset to identify environmental regimes while allowing observations to exhibit partial membership in multiple clusters. The number of clusters was varied from $K=2$ to $K=15$, with five experimental runs conducted using fixed random seeds of 42, 559, 822, 923, and 98. The fuzzification coefficient was fixed at $m=2$, and clustering performance was evaluated using the Fuzzy Partition Coefficient (FPC), Partition Entropy, Xie--Beni Index, and Modified Fuzzy Partition Coefficient. The validation results for Run~5, corresponding to random seed 98, are presented in Table~\ref{tab:fcm_results}.
+
+\begin{table*}[!t]
+\centering
+\caption{Fuzzy C-Means Clustering Validation Results for Run 5 (Random Seed 98)}
+\label{tab:fcm_results}
+\begin{tabular}{cccccc}
+\hline
+\textbf{Clusters ($K$)} & \textbf{FPC} & \textbf{Partition Entropy} & \textbf{Xie--Beni} & \textbf{Modified FPC} & \textbf{Iterations} \\
+\hline
+2  & 0.6082 & 0.5765 & 0.99 & 0.2165 & 27 \\
+\textbf{3} & \textbf{0.4122} & \textbf{0.9687} & \textbf{5.10} & \textbf{0.1182} & \textbf{55} \\
+4  & 0.3141 & 1.2446 & 8,095.87 & 0.0854 & 149 \\
+5  & 0.2538 & 1.4629 & 13,318.43 & 0.0672 & 129 \\
+6  & 0.2137 & 1.6396 & 99,993.55 & 0.0564 & 188 \\
+7  & 0.1868 & 1.7845 & 1,802,672,397.62 & 0.0512 & 303 \\
+8  & 0.1623 & 1.9211 & 9,819,601.59 & 0.0427 & 251 \\
+9  & 0.1449 & 2.0372 & $\infty$ & 0.0381 & 535 \\
+10 & 0.1302 & 2.1431 & 23,901,389.56 & 0.0335 & 253 \\
+11 & 0.1191 & 2.2348 & 1,338,926,537.94 & 0.0311 & 278 \\
+12 & 0.1088 & 2.3223 & 44,225,701,310.65 & 0.0278 & 336 \\
+13 & 0.1028 & 2.3851 & 638,477,424.67 & 0.0281 & 220 \\
+14 & 0.0953 & 2.4599 & 78,352,116,264.10 & 0.0257 & 354 \\
+15 & 0.0896 & 2.5258 & $\infty$ & 0.0246 & 471 \\
+\hline
+\end{tabular}
+\end{table*}
+
+The evaluation demonstrated that FCM validation performance varied considerably with the number of clusters. The highest FPC (0.6082), lowest Partition Entropy (0.5765), lowest Xie--Beni Index (.99), and highest Modified FPC (.2165) were obtained at $K=2$. These results indicate that the two-cluster configuration provided the strongest partition quality according to the evaluated metrics. However, configurations containing more than two clusters were also examined to investigate whether additional environmental regimes could be represented.
+
+At $K=3$, the FPC decreased to 0.4122, while Partition Entropy increased to 0.9687 and Modified FPC decreased to 0.1182. The Xie--Beni Index increased from 0.99 at $K=2$ to 5.10 at $K=3$, indicating a reduction in the compactness-to-separation relationship measured by this index. Nevertheless, the three-cluster configuration maintained substantially lower Xie--Beni values than configurations with four or more clusters, providing a reasonable compromise between the number of environmental regimes and the resulting partition quality.
+
+A pronounced increase in the Xie--Beni Index was observed as the number of clusters increased beyond $K=3$. At $K=4$, the index increased to 2603.71, representing an increase of approximately 256 times relative to $K=3$. Although the index decreased to 293.63 at $K=5$, it remained substantially greater than the value obtained for the three-cluster configuration. For larger cluster counts, the index exhibited substantial fluctuations and frequently reached extremely large values, including close to infinity at $K=9$ and 78352116264.095 at $K=14$. These results suggest that increasing the number of clusters may produce configurations with reduced separation between cluster centers relative to within-cluster dispersion, resulting in less favorable Xie--Beni values.
+
+The FPC and Modified FPC generally decreased as the number of clusters increased, while Partition Entropy increased. These trends indicate that fuzzy memberships became less concentrated according to the evaluated partition-quality measures. However, because the unmodified FPC and Partition Entropy are influenced by the number of clusters, their values were considered alongside the Modified FPC and Xie--Beni Index rather than used independently to determine the preferred cluster count.
+
+The five experimental runs exhibited highly consistent membership-based validation metrics at $K=3$. Across the five random initializations, FPC remained consistent at 0.412, Partition Entropy was also consistant and ranged from 0.9687 to 0.9688, and Modified FPC ranged from 0.1181 to 0.1182. The Xie--Beni Index ranged from 5.10 to 5.16, indicating somewhat greater sensitivity to initialization than the membership-based metrics. Run 5, using random seed 98, achieved the lowest Xie--Beni Index (5.10) while tying for the highest FPC (0.4122), lowest Partition Entropy (0.9687), and highest Modified FPC (0.1182). Run 5 was therefore selected as the preferred initialization for the three-cluster configuration.
+
+Based on the clustering validation results and the objective of representing multiple environmental regimes, $K=3$ was selected for the subsequent FCM analysis. Although the two-cluster configuration achieved the strongest numerical validation scores, the three-cluster configuration provided an additional environmental grouping while avoiding the substantial deterioration in the Xie--Beni Index observed at higher cluster counts. We used the resulting fuzzy memberships to characterize overlap
+among the exploratory environmental regimes.
+
+\subsection{Environmental Regime Characterization and Comparative Analysis}
+
+Following the selection of the K-Means ($K=4$) and Fuzzy C-Means (FCM, $K=3$) configurations, additional exploratory analyses were conducted to characterize the resulting environmental regimes and compare the clustering approaches. These analyses included standardized feature means, temporal transition probabilities, fuzzy membership confidence, cluster assignment agreement, principal component analysis (PCA), and cluster distributions over time. Together, these results provide insight into the environmental characteristics, temporal persistence, and structural differences of the identified space-weather regimes.
+
+\subsubsection{Environmental Feature Characteristics}
+
+The standardized feature means for the four K-Means clusters are presented in Fig.~\ref{fig:kmeans_feature_means}. These values represent the average standardized environmental measurements within each cluster, allowing differences in feature magnitude to be compared across variables with different physical units.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/Kmeans_ClusterStandardizedFeatureMeans.png}
+    \caption{Mean standardized space-weather features for the four K-Means clusters. Positive and negative values indicate measurements above and below the overall standardized feature means, respectively.}
+    \label{fig:kmeans_feature_means}
+\end{figure*}
+
+K-Means Cluster 0 exhibited below-average solar wind speed (-0.20), interplanetary magnetic field magnitude (-0.33), Kp (-0.52), and ap (-0.41), together with a positive standardized Dst value (0.31). These characteristics are consistent with relatively quiet geomagnetic conditions. Cluster 1 was characterized by elevated proton density (2.15), interplanetary magnetic field magnitude (0.89), and positive \(B_z\) (0.62), while solar wind speed remained below average (-0.84). The near-average Kp (-0.03), slightly below-average ap (-0.11), and positive standardized Dst value (0.70) suggest that this cluster represents a comparatively dense solar wind environment without significant geomagnetic disturbance.
+
+Cluster 2 exhibited elevated solar wind speed (0.73), Kp (1.09), and ap (0.72), accompanied by negative standardized \(B_z\) (-0.46) and Dst (-0.82) values. These characteristics suggest an environmental regime associated with faster solar wind and moderately enhanced geomagnetic activity. Cluster 3 exhibited the strongest geomagnetic disturbance signature, with substantially elevated interplanetary magnetic field magnitude (2.76), solar wind speed (1.20), Kp (3.01), and ap (5.39), accompanied by a strongly negative standardized Dst value (-3.31). The strongly negative standardized \(B_z\) component (-2.00) further distinguishes this cluster from the remaining environmental regimes and is consistent with conditions associated with intense geomagnetic activity.
+
+Across all four clusters, the standardized F10.7 solar radio flux values remained relatively close to zero, ranging from -0.03 to 0.25, suggesting that this feature provided comparatively little differentiation between the identified environmental regimes.
+
+The corresponding FCM standardized feature means are presented in Fig.~\ref{fig:fcm_feature_means}. Unlike K-Means, FCM permits each observation to possess varying degrees of membership in multiple environmental regimes. For visualization, observations were grouped according to their highest membership value, allowing the resulting feature distributions to be compared with the hard K-Means assignments.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.90\textwidth]{figures/FCMClusterStanardizedFeatureMeans.png}
+    \caption{Mean standardized space-weather features for the three FCM clusters, using the highest-membership cluster for visualization.}
+    \label{fig:fcm_feature_means}
+\end{figure*}
+
+FCM Cluster 0 exhibited elevated interplanetary magnetic field magnitude (0.84), solar wind speed (0.66), Kp (1.41), and ap (1.27), accompanied by negative standardized Dst (-1.05) and \(B_z\) (-0.56) values. These characteristics indicate a disturbed environmental regime associated with faster solar wind and enhanced geomagnetic activity. Cluster 1 displayed the opposite tendency, with below-average solar wind speed (-0.56), Kp (-0.81), and ap (-0.53), accompanied by positive standardized Dst (0.58) and \(B_z\) (0.37) values. These characteristics are consistent with relatively quiet geomagnetic conditions.
+
+FCM Cluster 2 exhibited standardized feature means closer to zero across most environmental variables, with moderately elevated solar wind speed (0.38) and Kp (0.24), accompanied by slightly negative standardized \(B_z\) (-0.17), Dst (-0.15), and ap (-0.08) values. Additionally, this cluster exhibited below-average proton density (-0.33) and interplanetary magnetic field magnitude (-0.27). These characteristics suggest an intermediate environmental regime associated with somewhat faster solar wind but without the pronounced geomagnetic disturbance signature observed in Cluster 0. This is corroborated late with the PCA comparison.
+
+Across all three FCM clusters, the standardized F10.7 solar radio flux values remained close to zero, ranging from -0.07 to 0.06, suggesting limited differentiation between the identified environmental regimes for this feature. The FCM results therefore provide a broader three-regime representation of quiet, intermediate, and disturbed environmental conditions, while K-Means resolves additional distinctions associated with proton density, solar wind speed, and the relative severity of geomagnetic activity.
+
+\subsubsection{Environmental Regime Transition Analysis}
+
+Transition probability matrices were constructed from the chronologically ordered cluster assignments to examine the persistence of environmental regimes and the frequency of transitions between them. Each matrix element represents the observed proportion of transitions from a given cluster to another cluster at the next observation. The K-Means transition probabilities are presented in Fig.~\ref{fig:kmeans_transitions}.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/KmeansClusterTransitionProbabilities.png}
+    \caption{Observed transition probabilities between consecutive K-Means cluster assignments. Diagonal elements represent cluster persistence.}
+    \label{fig:kmeans_transitions}
+\end{figure}
+
+The K-Means transition matrix exhibited strong diagonal dominance, indicating that observations frequently remained within the same environmental regime between consecutive measurements. Cluster 0 demonstrated the highest persistence, with a self-transition probability of 0.95, followed by Cluster 2 at 0.86 with all Clusters being generally very high with the lowest being .79 at Cluster 3. These results indicate that the identified environmental regimes generally persisted across consecutive observations rather than changing randomly between cluster assignments.
+
+The corresponding FCM transition probabilities are presented in Fig.~\ref{fig:fcm_transitions}. For this analysis, the highest-membership FCM cluster was used to assign each observation a single categorical label for calculating transitions.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/FCMClusterTransitionProbabilities.png}
+    \caption{Observed transition probabilities between consecutive FCM highest-membership cluster assignments.}
+    \label{fig:fcm_transitions}
+\end{figure}
+
+The FCM transition matrix also exhibited strong diagonal dominance. Cluster 1 demonstrated the highest self-transition probability (0.93), followed by Cluster 0 (0.87) and Cluster 2 (0.82). These values are very high and show a very stable set of weather transitions between each Cluster. These strong diagonal characteristics also show a generally persistent environment with the highest transitions coming from Cluster 2 to 1 (0.1) and Cluster 0 to 2 (.12). This is an interesting result showing transitionary periods favoring transitions to Clusters 1 and 2. 
+
+Although both clustering methods exhibited substantial temporal persistence, the transition probabilities differed across their respective regimes. Persistence was favored in both of these datasets with slightly favored transitions occurring more often than others.
+
+\subsubsection{FCM Membership Confidence Analysis}
+
+The distribution of maximum FCM membership values was examined to characterize the degree of assignment certainty within the three environmental regimes. For each observation, membership confidence was defined as the maximum membership value across the three FCM clusters. The resulting distributions are presented in Fig.~\ref{fig:fcm_confidence}.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.85\textwidth]{figures/FCMMembershipConfidenceDistribution.png}
+    \caption{Distribution of maximum FCM membership values for observations assigned to each of the three fuzzy clusters. Higher values indicate stronger relative membership in the assigned cluster.}
+    \label{fig:fcm_confidence}
+\end{figure*}
+
+The membership confidence distributions demonstrated considerable overlap between the environmental regimes. The largest set of outliers comes in FMC cluster 0. Cluster 0 also has a the largest membership confidence distribution but is generally distributed with a right skew favoring a more distributed set of members. Cluster 2 has the most fuzzy membership values of the 3 with a more strong relationship in cluster 1.
+
+These results suggest that the space-weather observations do not form completely isolated environmental groups under the selected FCM configuration. Instead, the fuzzy memberships capture gradual transitions and overlapping environmental characteristics. The membership distributions therefore provide additional information beyond categorical cluster assignments and support retaining the continuous FCM membership values as environmental features for the subsequent supervised regression analysis.
+
+\subsubsection{K-Means and FCM Cluster Assignment Comparison}
+
+A contingency matrix was constructed to compare the categorical assignments produced by K-Means and FCM. The comparison used the four K-Means cluster labels and the highest-membership assignments from the three FCM clusters. The resulting contingency matrix is presented in Fig.~\ref{fig:cluster_comparison}.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/KmeansVsFCMClusterAssignments.png}
+    \caption{Contingency matrix comparing K-Means cluster assignments ($K=4$) with FCM highest-membership cluster assignments ($K=3$). Cell values represent observation counts.}
+    \label{fig:cluster_comparison}
+\end{figure}
+
+The contingency matrix demonstrated that the two clustering approaches identified related but nonidentical environmental groupings. K-Means Cluster 1 was assigned entirely to FCM Cluster 0, accounting for 392 observations. K-Means Cluster 0 was distributed primarily between FCM Cluster 1 (3,509 observations) and FCM Cluster 2 (1,965 observations), indicating that this larger K-Means grouping contained observations represented by two distinct fuzzy regimes.
+
+K-Means Cluster 2 was distributed across only 2 of the 3 FCM clusters, with 1519 observations assigned to FCM Cluster 0, and 721 to FCM Cluster 2. In contrast, K-Means Cluster 3 was distributed between only FCM Cluster 3 (138 observations). This means that most of the kmeans clusters are represented in clusters 0 and 2, with some interesting regime activity happening in Clusters 1 and 3. This is a good way to show that the 3 FCM regimes have some definite differences usually involving more activity a mild, medium and high level of weather as explained in the standardized feature mean. This also shows an interesting split in the Kmeans approach showing clusters 0 and 1 being more transitionary or middle areas between more extreme patterns.
+
+\subsubsection{Principal Component Analysis of Environmental Clusters}
+
+Principal Component Analysis (PCA) was used to project the standardized environmental observations onto the first two principal components for visual comparison of the K-Means and FCM cluster structures. The resulting two-dimensional representations are shown in Fig.~\ref{fig:pca_comparison}.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/PCAKmeansvsFCM.png}
+    \caption{PCA projections of the standardized space-weather observations colored by K-Means assignments ($K=4$, left) and FCM highest-membership assignments ($K=3$, right).}
+    \label{fig:pca_comparison}
+\end{figure*}
+
+The K-Means PCA projection demonstrated four distinguishable regions within the two-dimensional environmental feature space. Cluster 0 was concentrated primarily toward lower values of both principal components, while Cluster 1 extended toward larger positive values of the second component. Cluster 2 occupied a region extending toward higher values of the first principal component, whereas Cluster 3 captured outliers along the higher range of the first principle component. Although overlap was present, the visualization indicated that the four-cluster solution separated observations according to different combinations of environmental variability.
+
+The FCM projection exhibited a broader three-region structure. FCM Cluster 2 occupied the predominantly negative portion of the first principal component, Cluster 1 was concentrated near the central region, and Cluster 0 extended toward positive values of the first principal component. Compared with K-Means, the FCM categorical assignments formed broader environmental groupings, consistent with the smaller number of selected clusters and the underlying fuzzy partitioning approach.
+
+Both visualizations exhibited overlapping observations near the boundaries of their respective clusters, suggesting that environmental regimes may not be completely separable within the projected feature space. Because PCA represents only the first two principal components, the visual overlap does not necessarily indicate equivalent overlap in the full standardized feature space. Nevertheless, the projections provide a useful qualitative comparison of the environmental partitions produced by the two clustering methods.
+
+\subsubsection{Temporal Distribution of Environmental Regimes}
+
+The temporal distribution of the identified environmental regimes was examined by calculating the proportion of observations assigned to each cluster across successive time intervals. The resulting normalized cluster distributions for K-Means and FCM are presented in Fig.~\ref{fig:cluster_distribution_time}.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/SpaceWeatherClusterDistributionOverTime.png}
+    \caption{Temporal distribution of environmental cluster assignments during 2025 for K-Means ($K=4$, top) and FCM ($K=3$, bottom). Values represent the percentage of observations assigned to each cluster within each time interval.}
+    \label{fig:cluster_distribution_time}
+\end{figure*}
+
+
+
+\subsubsection{Summary of Environmental Regime Analysis}
+
+The K-Means temporal distribution demonstrated substantial variation in the relative prevalence of the four environmental regimes throughout the observation period. Cluster 0, associated with relatively quiet geomagnetic conditions, accounted for the largest proportion of observations across most intervals. Cluster 2, characterized by elevated solar wind speed and moderately enhanced geomagnetic activity, also contributed substantially to the temporal distribution, periodically increasing in prevalence. Cluster 1, associated with elevated proton density and reduced solar wind speed, appeared intermittently throughout the observation period. Cluster 3, which exhibited the strongest geomagnetic disturbance signature in the standardized feature analysis, consistently occupied the smallest proportion of observations, with brief increases during isolated intervals. This distribution is consistent with the comparatively infrequent occurrence of strongly disturbed geomagnetic conditions.
+
+The FCM temporal distribution exhibited a different partitioning of the same observation period. Cluster 1, representing relatively quiet geomagnetic conditions, accounted for a substantial proportion of observations across most intervals. Cluster 2, representing intermediate environmental conditions, maintained a consistent presence throughout the observation period, although its relative prevalence varied considerably. Cluster 0, associated with enhanced geomagnetic activity, exhibited substantial fluctuations, periodically accounting for a large proportion of observations before declining to near-zero representation in other intervals. Compared with K-Means, the FCM results exhibited a more distributed representation of environmental regimes, with no single cluster maintaining the same degree of predominance observed for K-Means Cluster 0.
+
+The temporal results demonstrate that the relative prevalence of environmental regimes varied throughout the observation period rather than remaining constant. Both clustering approaches identified periods of relatively quiet environmental conditions interspersed with periods of enhanced geomagnetic activity. However, K-Means provided additional differentiation between dense solar wind environments, moderately disturbed conditions, and strongly disturbed geomagnetic conditions, whereas FCM represented the environmental measurements through three broader regimes. Because neither clustering algorithm explicitly modeled temporal dependencies, the observed temporal patterns represent changes in the distribution of cluster assignments rather than predictions of future environmental transitions.
+
+\subsection{Model Performance}
+
+The forecasting performance of all six XGBoost configurations and the persistence baseline is summarized in Table~\ref{tab:forecasting_performance}.
+
+\begin{table*}[!t]
+    \centering
+    \caption{Mean Motion Forecasting Performance on the November--December Test Partition}
+    \label{tab:forecasting_performance}
+    \footnotesize
+    \begin{tabular}{lrrrrr}
+        \hline
+        Model & MAE & RMSE & $R^2$ & P90 & P99 \\
+        \hline
+        Persistence & 0.001148 & 0.013385 & -0.001053 & 0.000723 & 0.039295 \\
+        M0 & \textbf{0.000493} & \textbf{0.012310} & \textbf{0.153325} & \textbf{0.000506} & \textbf{0.010794} \\
+        M1 & 0.000513 & 0.012324 & 0.151363 & 0.000556 & 0.010930 \\
+        M2 & 0.000506 & 0.012315 & 0.152588 & 0.000527 & 0.010985 \\
+        M3 & 0.000511 & 0.012312 & 0.153038 & 0.000547 & 0.010956 \\
+        M4 & 0.000508 & 0.012329 & 0.150711 & 0.000529 & 0.010874 \\
+        M5 & 0.000510 & 0.012325 & 0.151291 & 0.000546 & 0.010947 \\
+        \hline
+        \multicolumn{6}{l}{MAE, RMSE, P90, and P99 are expressed in revolutions per day.} \\
+        \multicolumn{6}{l}{All models were evaluated on 1,333,191 forecast pairs.
+$R^2$ was computed on changes in mean motion.} \\
+        \multicolumn{6}{l}{Bold values indicate the best performance for each metric.}
+    \end{tabular}
+\end{table*}
+
+The orbital-only XGBoost model (M0) was compared against the persistence baseline using 1,333,191 testing forecast pairs. M0 achieved a substantial reduction in MAE, decreasing from 0.001148 to 0.000493 revolutions per day, representing an improvement of approximately 57.1\%. The reduction in RMSE was more modest, decreasing from 0.013385 to 0.012310 revolutions per day, an improvement of approximately 8.0\%. The coefficient of determination ($R^2$) increased from -0.001053 to 0.153325, indicating that M0 accounted for a relatively limited portion of the variability in mean motion changes under the squared-error measure. Despite achieving a pairwise win rate of only 48.08\% against persistence, M0 substantially reduced overall MAE, indicating that the collective magnitude of its predictive improvements outweighed that of its degradations.
+
+The M1 XGBoost configuration incorporated eight raw environmental predictors alongside the four orbital predictors. This resulted in a 4.21\% increase in MAE relative to M0, accompanied by a deterioration across all five aggregate evaluation metrics and a pairwise win rate of 41.27\% against M0. These results indicate that incorporating raw environmental measurements did not improve forecasting performance under the evaluated experimental conditions.
+
+The M2 and M3 configurations replaced the eight raw environmental predictors with three K-means indicator features and two FCM membership features, respectively. Both configurations improved upon M1 across four of the five aggregate evaluation metrics, with P99 absolute error being the exception. Relative to M1, M2 and M3 reduced MAE by approximately 1.45\% and 0.52\%, respectively. Among these two configurations, M2 achieved a lower MAE and P90 absolute error, while M3 achieved a lower RMSE, lower P99 absolute error, and higher $R^2$. However, M0 remained superior across all five aggregate evaluation metrics. These results suggest that cluster-derived features partially mitigated the performance degradation associated with raw environmental measurements, but did not improve upon orbital-only forecasting.
+
+The M4 and M5 configurations supplemented the eight raw environmental predictors with K-means indicator features and FCM membership features, respectively. Relative to M1, M4 and M5 reduced MAE by approximately 1.10\% and 0.60\%, respectively, achieving pairwise win rates of 53.85\% and 51.97\%. When compared against their cluster-only counterparts, retaining the raw environmental measurements slightly reduced MAE for M5 relative to M3, but slightly increased MAE for M4 relative to M2. These results demonstrate that cluster-derived features can partially mitigate the performance degradation associated with raw environmental measurements without removing the original environmental predictors. Nevertheless, neither configuration outperformed M0, which remained superior across all five aggregate evaluation metrics.
+
+Preliminary experiments revealed that several model configurations terminated training considerably earlier than anticipated. Increasing the early stopping patience from 25 to 100 rounds reduced the validation MAE of the four clustering-augmented configurations by approximately 7.8--10.7\%. Of particular note was M3, whose relative increase in validation MAE compared with M0 decreased from 14.93\% to 3.14\%. Increasing the maximum number of boosting rounds from 1,500 to 3,000 produced no further improvement in validation MAE for M0, but allowed its training to terminate through early stopping rather than reaching the training ceiling. These adjustments narrowed the performance differences between configurations and supported a fairer comparison of their predictive capabilities. Retaining the original training settings could have overstated the disadvantages of incorporating cluster-derived features.
+
+The evaluation of alternative cluster counts was motivated by the differing configurations selected during the exploratory clustering analysis. Increasing the cluster counts reduced validation MAE by 2.16\% and 1.69\% for M2 and M3, respectively, while increasing validation MAE by 1.13\% and 0.66\% for M4 and M5, respectively. Notably, the alternative M2 configuration achieved a 0.27\% reduction in validation MAE relative to M0. These findings suggest that selecting cluster counts exclusively through internal clustering validation metrics may not yield the most effective configurations for forecasting. However, the alternative configurations were not evaluated on the testing dataset, and their ability to generalize beyond the validation period remains unverified.
+
+The original alignment procedure resulted in nominal measurement-time violations affecting 91.25\% of training forecast pairs and 90.68\% of validation forecast pairs. The revised alignment procedure eliminated these violations while retaining all 6,843,349 forecast pairs. Correcting the alignment resulted in an 8.71\% reduction in validation MAE for the weather-augmented model, with improvements observed across all nine weekly validation blocks. Despite these improvements, the orbital-only model (M0) retained superior predictive performance. However, because actual publication timestamps were unavailable for the historical environmental measurements, the operational applicability of the resulting forecasting pipeline remains unverified.
+
+To investigate the temporal consistency of forecasting performance, the testing dataset was divided into nine consecutive weekly blocks. M4 and M5 achieved lower MAE than M1 in eight and six of the nine blocks, respectively. However, M0 remained superior to M4 across all nine blocks and to M5 across eight blocks. A leave-one-week-out sensitivity analysis was subsequently conducted by recalculating aggregate MAE while excluding each weekly block individually. Excluding any individual block did not reverse the aggregate performance relationships among these configurations, indicating that the observed improvements and degradations were not attributable to any single week. These findings support the temporal robustness of the experimental results within the evaluated testing period.
+
+Differences in observation frequency among catalog objects motivated an additional object-level evaluation. Rather than weighting individual forecast pairs equally, MAE was calculated independently for each of the 27,476 catalog objects and averaged across the object population. Under equal-object weighting, the magnitude of the improvements achieved by M0 relative to persistence and by M4 and M5 relative to M1 decreased. Nevertheless, M0 maintained a substantial MAE reduction of 52.07\% relative to persistence, while M4 and M5 retained modest reductions of 0.59\% and 0.21\% relative to M1, respectively. Neither M4 nor M5 outperformed M0 under the alternative weighting scheme. None of the examined aggregate performance relationships reversed, supporting the robustness of the findings to differences in observation frequency.
+
+During preliminary forecasting experiments, an extreme forecast pair associated with catalog object NORAD 66549 was identified, exhibiting an absolute change in mean motion of approximately 13.45 revolutions per day. The associated orbital solution was highly inconsistent with surrounding observations despite passing existing data-quality checks. Excluding this single forecast pair for diagnostic purposes reduced RMSE from 0.013385 to 0.006597 for persistence and from 0.012308 to 0.003981 for the preliminary orbital-only XGBoost model. In contrast, the corresponding reductions in MAE were approximately 0.87\% and 2.02\%, respectively. This substantial difference in sensitivity to extreme observations further supported the selection of MAE as the primary evaluation metric. Although the observation was suspected to represent a catalog anomaly, its invalidity could not be conclusively established. Consequently, the forecast pair was retained in the primary evaluation and subsequent experiments.
+
+\section{Conclusion}
+
+This study investigated the effectiveness of extreme gradient boosting (XGBoost) for predicting changes in satellite mean motion and evaluated whether the incorporation of space-weather measurements and environmental regimes derived through unsupervised clustering could improve predictive performance. Six model configurations were evaluated to assess the individual and combined contributions of historical orbital parameters, raw space-weather measurements, K-Means cluster assignments, and Fuzzy C-Means (FCM) membership values.
+
+The experimental results demonstrated that XGBoost improved mean motion change prediction relative to the persistence baseline. The orbital-only model (M0) achieved the strongest overall predictive performance, reducing the mean absolute error (MAE) by approximately 57.1\% and the root mean squared error (RMSE) by approximately 8.0\% relative to the persistence baseline. Additionally, the model reduced the 99th-percentile absolute prediction error by approximately 72.5\%, demonstrating a substantial reduction in large prediction errors. These results indicate that historical orbital parameters contain useful predictive information for estimating subsequent changes in satellite mean motion.
+
+However, none of the model configurations incorporating raw space-weather measurements or environmental cluster features improved predictive performance relative to the orbital-only XGBoost model. Among the environmentally augmented configurations, the model incorporating only FCM membership values (M3) achieved the lowest RMSE and highest coefficient of determination ($R^2$), followed closely by the model incorporating only K-Means cluster assignments (M2). The K-Means configuration achieved the lowest MAE among the environmentally augmented models. These findings suggest that environmental representations derived through unsupervised clustering may provide a more effective representation of space-weather conditions than the raw environmental measurements for the evaluated prediction task. Nevertheless, neither clustering approach demonstrated an improvement over the orbital-only model.
+
+Although the unsupervised clustering analysis identified distinguishable environmental regimes, the supervised learning results indicate that these regimes did not provide additional predictive value for satellite mean motion changes under the conditions investigated. This finding does not imply that space weather has no influence on satellite orbital evolution, but rather that the selected environmental features and their cluster-derived representations did not improve predictive performance within the implemented forecasting framework.
+
+Further research is necessary to determine whether the identified space-weather regimes provide greater predictive value for other orbital characteristics or derived quantities, such as orbital altitude decay, eccentricity, and drag-related parameters. Future investigations should also consider alternative forecasting horizons, altitude-specific satellite populations, lagged environmental measurements, and cumulative space-weather exposure. Such analyses may provide a better understanding of the relationship between environmental regimes and satellite orbital evolution and identify prediction tasks for which unsupervised environmental clustering offers measurable benefits.
+
+\section*{Acknowledgment}
+
+The authors would like to acknowledge Wright State University for providing the academic environment and resources necessary to conduct this research. The authors extend their gratitude to Dr. Tanvi Banerjee for her instruction, guidance, and support throughout the development of this project. The authors also gratefully acknowledge the financial support provided by the Defense Associated Graduate Student Innovators (DAGSI) through its research grant program, which supported the advancement of research in space domain awareness and machine learning.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{satellite_mean_motion_references}
+\end{document}
