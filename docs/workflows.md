@@ -36,14 +36,21 @@ scientific and engineering judgment.
 
 ## Available Workflows
 
-No specialized workflows have been implemented as of R0.1.
+| Workflow | Activate when |
+| --- | --- |
+| resume-session | Beginning or resuming substantial research or development work. |
+| close-session | Concluding a session or preserving progress and handoff context. |
+| plan-milestone | Planning, evaluating, or revising research and development milestones. |
+| maintain-workflows | Creating, changing, consolidating, or retiring development procedures. |
 
-During the initial research foundation milestone, use the general procedures established by
-AGENTS.md.
+Workflow instructions are located under .agents/skills/.
 
-## Initial Workflow Development
+These foundational workflows are adapted from the Kestrel development methodology, with additional
+requirements appropriate to collaborative scientific research.
 
-The following workflows are planned for R0.2.
+## Foundational Workflow Development
+
+The four foundational workflows were implemented during R0.2.
 
 | Workflow | Purpose |
 | --- | --- |
@@ -52,7 +59,14 @@ The following workflows are planned for R0.2.
 | plan-milestone | Establish bounded research objectives, scope, and acceptance criteria. |
 | maintain-workflows | Evaluate and improve research and development procedures. |
 
-These workflows should be adapted from the existing Kestrel methodology where appropriate.
+The resume-session workflow has been exercised successfully in a separate LLM conversation.
+Continuity gaps identified during the exercise were addressed through the addition of a milestone
+specification and consolidated research backlog.
+
+The remaining foundational workflows should be evaluated through practical use.
+
+Additional workflow development should be driven by demonstrated research and engineering needs
+rather than speculative expansion of the methodology.
 
 ## Candidate Research Workflows
 
