@@ -36,10 +36,17 @@ scientific and engineering judgment.
 
 ## Available Workflows
 
-No specialized workflows have been implemented as of R0.1.
+| Workflow | Activate when |
+| --- | --- |
+| resume-session | Beginning or resuming substantial research or development work. |
+| close-session | Concluding a session or preserving progress and handoff context. |
+| plan-milestone | Planning, evaluating, or revising research and development milestones. |
+| maintain-workflows | Creating, changing, consolidating, or retiring development procedures. |
 
-During the initial research foundation milestone, use the general procedures established by
-AGENTS.md.
+Workflow instructions are located under .agents/skills/.
+
+These foundational workflows are adapted from the Kestrel development methodology, with additional
+requirements appropriate to collaborative scientific research.
 
 ## Initial Workflow Development
 

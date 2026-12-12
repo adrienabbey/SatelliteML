@@ -8,7 +8,9 @@ Publication-oriented research and development.
 
 R0 — Research foundation.
 
-Current increment: R0.1 — Research governance and AI usage policy.
+R0.1 — Research governance and AI usage policy: complete.
+
+Current increment: R0.2 — Core research and development workflows.
 
 ## Research Direction
 
@@ -23,13 +25,19 @@ contribution of environmental information.
 
 ## Historical Reference
 
-The completed semester project is preserved on the main branch at commit:
+The completed semester project is preserved by the [Fall 2026 Machine Learning Course Project
+release](https://github.com/adrienabbey/SatelliteML/releases/tag/course-2026).
+
+The annotated tag course-2026 identifies commit:
 
     15e10aa73f0d1a81ea2d9b66e5abdb728c22c95a
 
 Preserve this reference and its historical experimental findings during subsequent development.
 
-The original manuscript is available as paper.pdf.
+The original manuscript remains available as paper.pdf and as a release asset.
+
+The original LaTeX manuscript source was subsequently imported into manuscript/ to support
+version-controlled manuscript development.
 
 ## Completed Semester Research
 
@@ -112,17 +120,32 @@ researcher approval.
 
 ## Next Action
 
-Complete the initial R0.1 governance review.
+Complete R0.2 by establishing the four foundational research and development workflows:
 
-Then proceed to R0.2:
+- resume-session
+- close-session
+- plan-milestone
+- maintain-workflows
 
-- Adapt the Kestrel session initialization workflow.
-- Adapt the session closure and handoff workflow.
-- Adapt the milestone planning workflow.
-- Adapt the workflow maintenance procedure.
+Exercise the session initialization workflow in a new LLM conversation before advancing to R0.3.
 
-Subsequently reconcile the existing research documentation, consolidate the research backlog, and
-establish the initial roadmap.
+R0.3 will reconcile existing research documentation, consolidate research ideas and outstanding
+investigations, and assess the current repository organization.
+
+The repository organization review should consider:
+
+- Directory and filename conventions.
+- Documentation overlap and outdated course-specific material.
+- Separation of exploratory notebooks from reusable research code.
+- Manuscript organization.
+- Obsolete files and unnecessary dependencies.
+- Preservation of historical reproducibility and existing references.
+
+Propose a bounded repository cleanup increment where appropriate. Defer substantial architectural
+refactoring until justified by research and implementation requirements.
+
+R0.4 will establish the initial research roadmap and prepare the first substantive implementation
+milestone.
 
 ## Verification
 
@@ -137,3 +160,16 @@ verified.
 
 R0.1 introduces governance and documentation only. It does not modify datasets, experimental
 methodology, model implementations, or historical results.
+
+The course-2026 annotated tag and published release were verified against the historical course
+project revision.
+
+The manuscript import and R0.1 governance files were reviewed and verified on the main branch.
+
+The manuscript source, bibliography, and referenced figure files were statically checked.
+Independent LaTeX compilation and comparison with the historical PDF have not been performed during
+repository review.
+
+The four foundational workflows were adapted from Kestrel's existing methodology for collaborative
+scientific research. Their effectiveness in SatelliteML remains to be evaluated through practical
+use.
