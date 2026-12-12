@@ -258,6 +258,47 @@ orbital behavior, erroneous orbital estimates, and spacecraft operational failur
 TLE-derived observations do not independently establish spacecraft operational health or
 responsiveness.
 
+### Data Quality and Canonicalization
+
+Prioritize independent dataset verification and proportionate data-quality assessment before
+extensive new model experimentation.
+
+Preserve original source observations and existing canonical dataset versions. Evaluate revised
+canonicalization and eligibility policies through separately versioned derived datasets.
+
+Favor automated validation across the complete dataset, including:
+
+- Structural integrity and parsing checks.
+- Source provenance and checksum validation.
+- Temporal and orbital consistency checks.
+- Identification of conflicting and near-coincident observations.
+- Statistical and physics-informed anomaly detection.
+- Verification of representative selection and forecast-pair construction.
+
+Anomaly indicators should support investigation rather than automatically establish that an
+observation is erroneous.
+
+Human review should focus on representative samples, consequential anomalies, ambiguous cases, and
+the justification of quality-control policies rather than exhaustive inspection of individual
+observations.
+
+Include samples of apparently normal observations where appropriate to assess potential weaknesses
+in anomaly detection.
+
+Bound manual investigations according to scientific relevance, researcher effort, and publication
+deadlines. Preserve unresolved findings when additional investigation is not currently justified.
+
+Define and review exclusion policies independently of their effects on held-out forecasting
+performance.
+
+Compare original and quality-filtered experimental populations, documenting exclusions, coverage
+changes, potential selection bias, and effects on reported results.
+
+Specific detection methods, thresholds, review budgets, and eligibility policies remain subject to
+subsequent experimental design and appropriate researcher approval.
+
+Related backlog entries include QC-01, QC-02, QC-03, QC-04, QC-05, and EVAL-08.
+
 ### Decision Status
 
 Historical-first research with supplementary operational forecasting investigations is the preferred
