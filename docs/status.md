@@ -10,10 +10,9 @@ R0 — Research foundation.
 
 R0.1 — Research governance and AI usage policy: complete.
 
-R0.2 — Core research and development workflows: implementation and continuity verification complete,
-pending final human review and merge.
+R0.2 — Core research and development workflows: complete.
 
-Next increment: R0.3 — Research knowledge and repository reconciliation.
+Current increment: R0.3a — Documentation and decision review.
 
 The milestone specification is maintained in [docs/milestones/r0.md](milestones/r0.md).
 
@@ -181,7 +180,8 @@ rationales. Backlog entries do not constitute implementation commitments.
 
 ## Next Action
 
-Complete final human review and merge the R0.2 development branch.
+Begin R0.3a by reviewing and reconciling existing research documentation and critically
+re-evaluating consequential historical research and engineering decisions.
 
 All four foundational research and development workflows have been established:
 
@@ -198,7 +198,7 @@ research backlog. Both records have subsequently been established and reviewed.
 The follow-up repository review confirmed that sufficient context exists to reconstruct the
 immediate research direction, active milestone, and recommended next action.
 
-After R0.2 is merged, proceed to R0.3 using the following proposed sequence:
+R0.2 has been reviewed and merged. R0.3 is proceeding using the following sequence:
 
 1. Review and reconcile existing research documentation and critically re-evaluate consequential
    historical decisions.
