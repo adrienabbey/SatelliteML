@@ -1,145 +1,105 @@
-
 # SatelliteML
 
-Machine learning analysis of satellite situational awareness data for Wright State University's CS
-7830 course.
+Machine learning research investigating satellite orbital-element evolution, space-weather effects,
+and predictive environmental representations.
 
-**Authors:** Adrien Abbey and Dominic Mohrhardt
+**Researchers:** Adrien Abbey and Dominic Mohrhardt
 
-## Overview
+## Research Overview
 
-This project investigates the use of machine learning to analyze satellite orbital characteristics
-and space-weather data.
+SatelliteML originated as a collaborative graduate machine learning course project at Wright State
+University and is continuing as publication-oriented research.
 
-The primary research question is whether space-weather observations improve prediction of future
-satellite mean motion, and whether unsupervised clustering of environmental conditions provides
-additional predictive value.
+The initial research question is whether space-weather observations improve prediction of future
+satellite mean motion, and whether derived environmental representations provide additional
+predictive value.
 
-Orbital and collected environmental data originate from
-[WrightStateSatResearch](https://github.com/adrienabbey/WrightStateSatResearch), which collects and
-combines satellite observations, orbital elements, and environmental measurements in MariaDB.
-Historical NASA OMNI2 files are also used directly to produce reproducible environmental datasets.
+The project investigates these questions empirically without assuming that additional features or
+more complex models necessarily improve predictions.
 
-### Planned Models
+Future investigations may include alternative forecasting methods, environmental representations,
+orbital features, data-quality methodologies, and forecasting horizons.
 
-| Model | Primary Responsibility |
-| --- | --- |
-| K-Means | Dominic — environmental clustering |
-| Fuzzy C-Means | Dominic — environmental clustering |
-| XGBoost | Adrien — orbital forecasting and integration |
-| Denoising Autoencoder | Joint — supplementary experiment |
+## Historical Research
 
-The main evaluation will compare an orbital-only baseline against models incorporating raw weather
-measurements, K-Means assignments, and Fuzzy C-Means memberships.
+The completed Fall 2026 course project established a controlled comparison of persistence and six
+XGBoost configurations incorporating orbital features, raw space-weather measurements, K-Means
+assignments, and Fuzzy C-Means memberships.
 
-**Final report:** December 7, 2026.
+Orbital-only XGBoost achieved the lowest aggregate test MAE. Environmental clustering modestly
+improved the raw-weather configuration but did not outperform the orbital-only reference model.
 
-## Data Strategy
+These findings represent retrospective evaluation of historical 2025 data. They do not establish
+generalization across other periods or operational forecasting conditions.
 
-We plan to investigate three dataset representations:
+Historical research artifacts are preserved in the [Fall 2026 Course Project
+release](https://github.com/adrienabbey/SatelliteML/releases/tag/course-2026).
 
-1. **Orbital-only:** Satellite orbital characteristics without environmental features.
-2. **Existing fused:** Records from `canonical_fused_ml_entry`.
-3. **Time-aligned fusion:** Orbital and space-weather features aligned using an explicitly defined
-   sampling strategy.
+- [Original manuscript](paper.pdf)
+- [Manuscript source](manuscript/)
+- [Final forecasting comparison](Notebooks/05_xgboost_clustering_comparison.ipynb)
 
-Environmental observations will also be clustered independently, with derived clustering features
-joined to eligible orbital prediction samples.
+## Data Sources
 
-The goal is to determine which representations are appropriate for each ML task, rather than
-assuming the existing fused dataset is optimal.
+SatelliteML primarily uses orbital and environmental data originating from:
 
-The first validated environmental dataset contains 8,760 hourly NASA OMNI2 observations from 2025,
-including 8,687 observations with all eight selected weather features present.
+- Space-Track historical orbital elements and satellite catalog information.
+- NASA OMNI2 historical space-weather measurements.
+- NOAA SWPC environmental observations.
+- [WrightStateSatResearch](https://github.com/adrienabbey/WrightStateSatResearch), which provides
+  data collection, normalization, and fusion infrastructure.
 
-The 2025 Space-Track GP-history dataset has also been exported and independently validated:
-20,779,601 TLE pairs covering 31,711 NORAD catalog IDs. Subsequent analysis identified 17,644,640
-distinct satellite/epoch combinations, substantial same-epoch repetition, and 19,913 satellites
-meeting preliminary temporal-coverage criteria.
+The project preserves original observations and uses versioned derived datasets to support
+reproducibility.
 
-See the [2025 TLE Dataset Audit](docs/tle-2025-audit.md) for provenance, validation results,
-temporal coverage, data-quality findings, and implications for ML preprocessing.
-
-See [Data Strategy](docs/data-strategy.md) for details.
+See the [2025 Dataset Guide](docs/2025-datasets-guide.md) and [2025 TLE Dataset
+Audit](docs/tle-2025-audit.md) for historical dataset details.
 
 ## Development Environment
 
-Current infrastructure:
+The existing research environment uses:
 
-- **Compute:** AMD Ryzen AI Max+ 395, 128 GB RAM, Radeon 8060S
-- **Platform:** Ubuntu Server, Docker Compose
-- **Development:** Python 3.14, JupyterLab
-- **Libraries:** PyArrow, DuckDB, scikit-learn, scikit-fuzzy, XGBoost
-- **Data:** MariaDB, historical NASA OMNI2 and Space-Track TLE archives, and versioned Parquet
-  datasets
-
-The JupyterLab environment runs in a separate Docker Compose project. Historical OMNI2 files are
-converted directly to Parquet using `scripts/export_omni2.py`, while database-derived exports will
-use read-only access to the research databases.
+- AMD Ryzen AI Max+ 395 and 128 GB RAM.
+- Ubuntu Server and Docker Compose.
+- Python 3.14 and JupyterLab.
+- PyArrow, DuckDB, scikit-learn, scikit-fuzzy, and XGBoost.
+- MariaDB and versioned Parquet datasets.
 
 Large datasets, local workspaces, and database credentials remain outside Git.
 
-## Project Planning
+## Project Status and Planning
 
-- [2025 Dataset Guide](docs/2025-datasets-guide.md) — Current dataset status, shared access, orbital
-  and environmental schemas, example DuckDB queries, and exploratory research ideas.
-- [Research Plan](docs/research-plan.md) — Research objectives, experimental methodology, and
-  proposed project scope.
-- [Implementation Plan](docs/implementation-plan.md) — Infrastructure, dataset interfaces,
-  development responsibilities, and milestones.
-- [Clustering Onboarding](docs/clustering-onboarding.md) — Environment access, environmental
-  dataset, and initial K-Means/FCM deliverables for the clustering workstream.
-- [GitHub Development Guide](docs/github-workflow.md) — First-time GitHub setup, SSH authentication,
-  development branches, and pull requests for JupyterLab contributors.
-- [Clustering Integration Review](docs/clustering-integration-review.md) — Required methodological
-  changes and recommendations for integrating environmental clustering into forecasting.
-- [Analysis and Paper Planning Notes](docs/analysis-and-paper-planning-notes.md) — Experimental
-  findings, methodological decisions, research limitations, and remaining analyses.
+SatelliteML uses repository-backed project knowledge and human-directed, AI-assisted development.
 
-The research and implementation plans remain working documents subject to team review and revision.
+Current planning and development records:
 
-## Status
+- [Project Status](docs/status.md)
+- [Research Foundation Milestone](docs/milestones/r0.md)
+- [Research and Development Backlog](docs/backlog.md)
+- [Development Workflows](docs/workflows.md)
+- [Research Governance](AGENTS.md)
+- [AI Usage and Research Accountability](docs/ai-usage.md)
 
-**The controlled M0–M5 forecasting comparison is complete.** Orbital-only XGBoost had the lowest
-test MAE. K-means and fuzzy C-means features modestly improved the raw-weather model on the
-November–December 2025 test partition.
+Backlog entries represent candidate investigations rather than approved implementation commitments.
 
-See the [final comparison notebook](Notebooks/05_xgboost_clustering_comparison.ipynb) for the test
-results and sensitivity checks.
+## Research Documentation
 
-Completed:
+Detailed research context, historical decisions, and methodologies are maintained in the following
+documents:
 
-- [x] Establish contributor-specific JupyterLab environments.
-- [x] Export and independently validate the 2025 NASA OMNI2 dataset.
-- [x] Export and independently validate 20,779,601 historical TLE records.
-- [x] Investigate TLE quality exceptions and temporal coverage.
-- [x] Generate canonical TLE v1 with 17,644,640 satellite/epoch observations.
-- [x] Establish a reproducible 24-hour forecasting-pair dataset.
-- [x] Implement chronological training, validation, and test partitions.
-- [x] Train and evaluate the orbital-only XGBoost baseline.
-- [x] Audit environmental measurement timing and identify temporal look-ahead.
-- [x] Construct and validate cadence-aware environmental states.
-- [x] Integrate corrected environmental features with all 6,843,349 forecast pairs.
-- [x] Complete the controlled M0–M1 validation comparison.
-- [x] Publish the cadence-aware environmental dataset and verify access from both contributors'
-  JupyterLab environments.
-- [x] Adapt K-Means and Fuzzy C-Means to the corrected environmental representation.
-- [x] Finalize the clustering-feature export contract.
-- [x] Evaluate the M2–M5 forecasting configurations.
-- [x] Conduct the final controlled M0–M5 test comparison.
+- [Research Plan](docs/research-plan.md)
+- [Implementation Plan](docs/implementation-plan.md)
+- [Data Strategy](docs/data-strategy.md)
+- [Analysis and Paper Planning Notes](docs/analysis-and-paper-planning-notes.md)
+- [Clustering Integration Review](docs/clustering-integration-review.md)
+- [Clustering Onboarding](docs/clustering-onboarding.md)
+- [GitHub Development Guide](docs/github-workflow.md)
 
-Next steps:
-
-- [ ] Complete independent canonical dataset verification.
-- [ ] Complete the supplementary experiment and final report.
-
-**Final report:** December 7, 2026.
-
-See the [2025 Dataset Guide](docs/2025-datasets-guide.md) for dataset locations and the [Analysis
-and Paper Planning Notes](docs/analysis-and-paper-planning-notes.md) for experimental findings and
-methodological decisions.
+Some documents preserve historical planning and decisions from the original course project. Consult
+the current project status and milestone documentation before treating historical proposals as
+active research commitments.
 
 ## Related Project
 
-[WrightStateSatResearch](https://github.com/adrienabbey/WrightStateSatResearch) — Source data
-collection, normalization, and fusion infrastructure.
+[WrightStateSatResearch](https://github.com/adrienabbey/WrightStateSatResearch) provides the
+underlying research data collection and integration infrastructure.
