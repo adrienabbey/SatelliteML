@@ -10,7 +10,10 @@ R0 — Research foundation.
 
 R0.1 — Research governance and AI usage policy: complete.
 
-Current increment: R0.2 — Core research and development workflows.
+R0.2 — Core research and development workflows: implementation and continuity verification complete,
+pending final human review and merge.
+
+Next increment: R0.3 — Research knowledge and repository reconciliation.
 
 The milestone specification is maintained in [docs/milestones/r0.md](milestones/r0.md).
 
@@ -26,6 +29,50 @@ reproducible, publication-quality research.
 
 The initial publication remains focused on satellite mean-motion forecasting and the predictive
 contribution of environmental information.
+
+Additional research methods and investigations should be considered where they provide meaningful
+scientific value. Research scope should balance scientific opportunity, implementation effort,
+researcher attention, and publication deadlines.
+
+Previously established methodological decisions should remain open to critical re-evaluation.
+Historical decisions and results must be preserved even when improved methodologies are proposed or
+adopted.
+
+## Publication Opportunities and Constraints
+
+The researchers are considering presenting SatelliteML research at the 52nd Dayton-Cincinnati
+Aerospace Sciences Symposium (DCASS).
+
+Official event information:
+
+- <https://www.aiaa-daycin.org/DCASS/call.php>
+- <https://www.aiaa-daycin.org/DCASS/dates.php>
+
+| Date | Event |
+| --- | --- |
+| January 15, 2027 | Priority abstract submission deadline |
+| February 5, 2027 | Final abstract submission deadline |
+| February 5, 2027 | Early registration deadline |
+| February 10, 2027 | Author notification |
+| February 26, 2027 | Optional Art-in-Science submission deadline |
+| March 9, 2027 | Symposium and research presentation |
+
+DCASS does not require a written manuscript and welcomes research that remains in development.
+
+January 15 is the recommended abstract submission target, with February 5 available as a fallback.
+
+The abstract submission deadline should not be treated as a requirement to complete all proposed
+research. Existing verified findings provide a foundation for research communication while
+additional investigations continue.
+
+The symposium presentation and longer-term manuscript publication are related but potentially
+distinct deliverables.
+
+Research planning should account for these dates while avoiding unnecessary scope restrictions or
+excessive researcher workload.
+
+Participation, submission scope, and the longer-term publication venue remain subject to researcher
+agreement.
 
 ## Historical Reference
 
@@ -90,8 +137,11 @@ experimental notebooks, interpretation of results, and collaborative manuscript 
 
 Both researchers retain responsibility for scientific methodology and publication conclusions.
 
-The development methodology will be adapted from the Kestrel project, with appropriate changes for
+The development methodology is adapted from the Kestrel project, with appropriate changes for
 collaborative scientific research.
+
+Favor reusable research infrastructure that reduces the effort required to conduct, reproduce, and
+compare scientifically meaningful experiments.
 
 ## Current Research Priorities
 
@@ -106,6 +156,7 @@ Candidate priorities identified during initial post-semester planning include:
 - Investigating orbital and satellite metadata features.
 - Conducting weather and orbital feature ablation.
 - Evaluating alternative clustering configurations.
+- Investigating learned environmental representations, including denoising autoencoders.
 - Expanding model and hyperparameter exploration.
 - Investigating alternative forecasting horizons.
 - Establishing independent confirmatory evaluation.
@@ -113,34 +164,53 @@ Candidate priorities identified during initial post-semester planning include:
 These priorities remain subject to backlog reconciliation, milestone planning, and appropriate
 researcher approval.
 
+The consolidated research backlog contains additional candidate investigations and supporting
+rationales. Backlog entries do not constitute implementation commitments.
+
 ## Outstanding Decisions
 
-- Initial publication venue.
+- DCASS participation and abstract submission scope.
+- Longer-term publication venue.
 - Precise LLM-assisted manuscript preparation boundaries.
 - Historical periods to acquire and reserve for evaluation.
 - Revised data-quality and eligibility policies.
 - Experimental infrastructure architecture.
 - Final scope of the first publication.
+- Prioritization of research investigations in light of publication deadlines and researcher
+  availability.
 
 ## Next Action
 
-Complete R0.2 by establishing the four foundational research and development workflows:
+Complete final human review and merge the R0.2 development branch.
+
+All four foundational research and development workflows have been established:
 
 - resume-session
 - close-session
 - plan-milestone
 - maintain-workflows
 
-The session initialization workflow has been exercised in a separate LLM conversation.
+The session initialization workflow has been exercised successfully in a separate LLM conversation.
 
 The initial exercise identified missing milestone acceptance criteria and a missing consolidated
-research backlog.
+research backlog. Both records have subsequently been established and reviewed.
 
-Initial records for both have been prepared to address these continuity gaps. Verify the updated
-repository-backed context before advancing to R0.3.
+The follow-up repository review confirmed that sufficient context exists to reconstruct the
+immediate research direction, active milestone, and recommended next action.
 
-R0.3 will reconcile existing research documentation, consolidate research ideas and outstanding
-investigations, and assess the current repository organization.
+After R0.2 is merged, proceed to R0.3 using the following proposed sequence:
+
+1. Review and reconcile existing research documentation and critically re-evaluate consequential
+   historical decisions.
+2. Reconcile the initial research backlog against existing documentation and identified research
+   opportunities.
+3. Assess repository organization and identify justified, bounded housekeeping improvements.
+
+The decision review should consider original rationales, assumptions, supporting evidence,
+alternative approaches, subsequent findings, and potential implications for the research.
+
+Reconsideration does not authorize changes to approved scientific methodologies or historical
+experimental artifacts.
 
 The repository organization review should consider:
 
@@ -154,8 +224,11 @@ The repository organization review should consider:
 Propose a bounded repository cleanup increment where appropriate. Defer substantial architectural
 refactoring until justified by research and implementation requirements.
 
-R0.4 will establish the initial research roadmap and prepare the first substantive implementation
-milestone.
+R0.4 will establish the initial deadline-aware research roadmap and prepare the first substantive
+implementation milestone.
+
+Avoid unnecessary expansion of the foundational development methodology. Improvements should be
+driven by practical experience.
 
 ## Verification
 
@@ -168,8 +241,8 @@ foundation effort.
 The current state of live collection infrastructure and database contents has not been independently
 verified.
 
-R0.1 introduces governance and documentation only. It does not modify datasets, experimental
-methodology, model implementations, or historical results.
+R0.1 and R0.2 introduce governance, workflows, and documentation only. They do not modify datasets,
+experimental methodology, model implementations, or historical results.
 
 The course-2026 annotated tag and published release were verified against the historical course
 project revision.
@@ -181,16 +254,20 @@ Independent LaTeX compilation and comparison with the historical PDF have not be
 repository review.
 
 The four foundational workflows were adapted from Kestrel's existing methodology for collaborative
-scientific research. Their effectiveness in SatelliteML remains to be evaluated through practical
-use.
+scientific research.
 
-The initial independent session reconstruction successfully identified missing project continuity
-records.
+The resume-session workflow successfully reconstructed the research and development context in a
+separate LLM conversation using repository records.
 
-The R0 milestone specification and initial research backlog were prepared in response to those
-findings.
+The resulting review identified missing milestone and backlog documentation. These records were
+subsequently established, and their adequacy was confirmed through a follow-up repository review
+within the same conversation.
+
+The other foundational workflows remain subject to practical evaluation as they are used.
+
+The DCASS deadlines were verified against the official symposium website on December 12, 2026.
 
 The research backlog remains subject to comprehensive reconciliation during R0.3.
 
-This initial knowledge capture does not establish approval for the individual research
-investigations it describes.
+The initial knowledge capture does not establish approval for the individual research investigations
+it describes.
