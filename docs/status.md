@@ -12,6 +12,10 @@ R0.1 — Research governance and AI usage policy: complete.
 
 Current increment: R0.2 — Core research and development workflows.
 
+The milestone specification is maintained in [docs/milestones/r0.md](milestones/r0.md).
+
+The initial consolidated research backlog is maintained in [docs/backlog.md](backlog.md).
+
 ## Research Direction
 
 SatelliteML investigates whether orbital observations, space-weather measurements, and derived
@@ -127,7 +131,13 @@ Complete R0.2 by establishing the four foundational research and development wor
 - plan-milestone
 - maintain-workflows
 
-Exercise the session initialization workflow in a new LLM conversation before advancing to R0.3.
+The session initialization workflow has been exercised in a separate LLM conversation.
+
+The initial exercise identified missing milestone acceptance criteria and a missing consolidated
+research backlog.
+
+Initial records for both have been prepared to address these continuity gaps. Verify the updated
+repository-backed context before advancing to R0.3.
 
 R0.3 will reconcile existing research documentation, consolidate research ideas and outstanding
 investigations, and assess the current repository organization.
@@ -173,3 +183,14 @@ repository review.
 The four foundational workflows were adapted from Kestrel's existing methodology for collaborative
 scientific research. Their effectiveness in SatelliteML remains to be evaluated through practical
 use.
+
+The initial independent session reconstruction successfully identified missing project continuity
+records.
+
+The R0 milestone specification and initial research backlog were prepared in response to those
+findings.
+
+The research backlog remains subject to comprehensive reconciliation during R0.3.
+
+This initial knowledge capture does not establish approval for the individual research
+investigations it describes.
