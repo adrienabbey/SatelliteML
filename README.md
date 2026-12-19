@@ -76,6 +76,7 @@ Current planning and development records:
 - [Project Status](docs/status.md)
 - [Research Foundation Milestone](docs/milestones/r0.md)
 - [Research and Development Backlog](docs/backlog.md)
+- [Experimental Research Strategy](docs/experimental-strategy.md)
 - [Development Workflows](docs/workflows.md)
 - [Research Governance](AGENTS.md)
 - [AI Usage and Research Accountability](docs/ai-usage.md)
