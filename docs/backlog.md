@@ -75,6 +75,9 @@ and any jointly validated successor.
 
 Preserve both researchers' contributions.
 
+Investigate whether archived source JSON can be recovered independently of the fused representation.
+Characterize reported collection gaps before reuse. See [data strategy](data-strategy.md#publication-oriented-dataset-strategy).
+
 ### DATA-03 — Live collected data
 
 Investigate using orbital elements, satellite catalog metadata, and NOAA SWPC observations being
@@ -548,6 +551,10 @@ Begin with simple structured manifests and artifact directories.
 
 Consider dedicated tools such as Optuna or MLflow when their benefits justify their adoption.
 
+Support deterministic summaries suitable for LLM-assisted triage of candidate patterns and
+follow-up investigations. Keep evidence, interpretations, and human-approved conclusions distinct.
+See [experimental strategy](experimental-strategy.md).
+
 ### INFRA-04 — Analysis-oriented notebooks
 
 Transition notebooks toward loading, validating, interpreting, visualizing, and comparing completed
@@ -576,7 +583,8 @@ Candidate improvements include:
 - Consistent filename and directory conventions.
 - Renaming the existing Notebooks directory.
 - Consolidation of overlapping documentation.
-- Separation of historical and current research records.
+- Separation of active guidance, reference documentation, and superseded historical records;
+  consider an archive for historical course documentation and avoid loading it by default.
 - A reusable Python package structure.
 - Separation of exploratory notebooks from experiment execution.
 - Identification of obsolete files and dependencies.
@@ -645,6 +653,8 @@ Candidate directions include:
 - Multi-year environmental feature and mean-motion forecasting evaluation.
 - Satellite data quality, anomaly validation, and multi-source fusion.
 - Prospective forecasting using continuously collected orbital and environmental observations.
+- Broader satellite anomaly detection, distinguishing suspicious orbital estimates, unusual orbital
+  behavior, and operational health; the latter requires evidence beyond TLEs.
 
 These are opportunities, not commitments to multiple publications.
 
