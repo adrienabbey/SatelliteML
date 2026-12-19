@@ -52,12 +52,55 @@ importance, and limitations rather than merely selecting a highest-scoring confi
 Preserve negative and inconclusive findings. Follow [AI usage and research accountability](ai-usage.md),
 including data-access and disclosure boundaries.
 
+## Hybrid Experimentation Approach
+
+Support two complementary modes of research experimentation:
+
+- **Controlled comparisons:** Explicitly configured experiments designed to investigate specific
+  hypotheses, feature contributions, methodological differences, and model behavior.
+- **Exploratory searches:** Budgeted searches over configurable experimental dimensions to identify
+  promising configurations, interactions, unexpected findings, and candidate research hypotheses.
+
+Both modes should use common experiment execution, validation, artifact tracking, and analytical
+interfaces. Exploratory findings may motivate subsequent controlled comparisons but do not
+independently establish confirmatory scientific conclusions.
+
+Initially prioritize the following methodological directions:
+
+- Preserve persistence and historical orbital-only XGBoost as reference baselines.
+- Investigate recent-trend extrapolation and orbital history features.
+- Evaluate the predictive contribution of weather with and without BSTAR.
+- Investigate individual and grouped environmental features, historical windows, and alternative
+  environmental representations.
+- Retain K-means and fuzzy C-means as established candidate representations while considering PCA
+  and denoising autoencoders.
+- Distinguish controlled feature comparisons using common model settings from comparisons
+  involving separately optimized configurations with comparable search budgets.
+- Retain MAE as the proposed primary evaluation metric, supported by complementary error,
+  robustness, and population-specific analyses.
+- Reserve genuinely unseen temporal evaluation data before extensive exploratory model selection.
+- Account for repeated orbital observations, shared forecast targets, overlapping forecast
+  intervals, and common environmental events in statistical interpretation.
+
+Develop the experiment infrastructure incrementally, reusing existing research code and dataset
+conventions. Initially favor independently executable Python experiments, simple configuration
+files, structured manifests, local artifact storage, bounded background execution, and
+analysis-oriented notebooks.
+
+Measure resource utilization, runtime, storage requirements, and operational limitations before
+introducing additional orchestration or experiment-management technologies.
+
+Unattended execution does not authorize autonomous scientific decision-making. Researchers retain
+authority over experimental scope, consequential methodological decisions, confirmatory evaluation,
+and interpretation of scientific findings.
+
 ## Decision Status
 
-This records Adrien's preferred research direction from R0.3a discussions. Specific experimental
-budgets, search spaces, horizons, objectives, metrics, data eligibility and evaluation policies,
-architecture, technology choices, and consequential scientific decisions remain subject to
-milestone planning and appropriate joint researcher approval.
+Adrien reviewed and supported the proposed methodological direction and hybrid approach to
+controlled and exploratory experimentation during R0.3a. Specific experimental budgets, search
+spaces, horizons, objectives, metrics, data eligibility and evaluation policies, architecture,
+technology choices, and consequential scientific decisions remain subject to milestone planning
+and appropriate joint researcher approval.
 
 No new experiments were executed or implementation changes authorized by this decision review.
 The historical results and initial publication scope remain preserved.
