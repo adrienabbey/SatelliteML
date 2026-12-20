@@ -6,18 +6,20 @@ Publication-oriented research and development.
 
 ## Active Milestone
 
-R0 — Research foundation.
+R0 — Research foundation: complete (R0.1 through R0.4).
 
-R0.1 — Research governance and AI usage policy: complete.
+R1 — Verified and reproducible experimentation: ready to begin.
 
-R0.2 — Core research and development workflows: implementation and continuity verification complete,
-pending final human review and merge.
+Current increment: R1.1 — Dataset inventory and verification.
 
-Next increment: R0.3 — Research knowledge and repository reconciliation.
+The [research roadmap](roadmap.md) defines the overall progression. The active milestone
+specification is maintained in [docs/milestones/r1.md](milestones/r1.md). The completed foundation
+specification remains available in [docs/milestones/r0.md](milestones/r0.md).
 
-The milestone specification is maintained in [docs/milestones/r0.md](milestones/r0.md).
+The reconciled research backlog is maintained in [docs/backlog.md](backlog.md).
 
-The initial consolidated research backlog is maintained in [docs/backlog.md](backlog.md).
+Current decision records: [dataset strategy](data-strategy.md#publication-oriented-dataset-strategy)
+and [experimental research strategy](experimental-strategy.md).
 
 ## Research Direction
 
@@ -62,7 +64,7 @@ DCASS does not require a written manuscript and welcomes research that remains i
 January 15 is the recommended abstract submission target, with February 5 available as a fallback.
 
 The abstract submission deadline should not be treated as a requirement to complete all proposed
-research. Existing verified findings provide a foundation for research communication while
+research. Existing documented findings provide a foundation for research communication while
 additional investigations continue.
 
 The symposium presentation and longer-term manuscript publication are related but potentially
@@ -143,7 +145,16 @@ collaborative scientific research.
 Favor reusable research infrastructure that reduces the effort required to conduct, reproduce, and
 compare scientifically meaningful experiments.
 
+Use small reviewable increments and concise human-review briefings before significant proposed
+changes. Ask targeted questions when feedback is insufficient for consequential decisions; do not
+infer scientific approval from routine documentation acceptance. Verify applied changes against
+proposals and distinguish static review from executed validation.
+
 ## Current Research Priorities
+
+The [research roadmap](roadmap.md) and [R1 milestone](milestones/r1.md) prioritize independent
+dataset verification, a confirmatory evaluation strategy, minimum viable experiment execution,
+historical reference reproduction, and a bounded controlled and exploratory pilot.
 
 Candidate priorities identified during initial post-semester planning include:
 
@@ -161,8 +172,8 @@ Candidate priorities identified during initial post-semester planning include:
 - Investigating alternative forecasting horizons.
 - Establishing independent confirmatory evaluation.
 
-These priorities remain subject to backlog reconciliation, milestone planning, and appropriate
-researcher approval.
+These candidate priorities were reconciled in R0.3 and provisionally sequenced in the roadmap.
+They remain subject to milestone planning and appropriate researcher approval.
 
 The consolidated research backlog contains additional candidate investigations and supporting
 rationales. Backlog entries do not constitute implementation commitments.
@@ -179,56 +190,80 @@ rationales. Backlog entries do not constitute implementation commitments.
 - Prioritization of research investigations in light of publication deadlines and researcher
   availability.
 
+## R0.3a Session Checkpoint — December 19, 2026
+
+At the earlier R0.3a checkpoint, R0.2 was complete and merged (PR #18, main revision
+`31e07ef`) and R0.3a was in progress on the documentation development branch
+`docs/r0-knowledge-reconciliation` (reviewed through `acbaecf`). Five verified documentation
+commits:
+
+- `887dc63`: close R0.2 and begin R0.3a.
+- `92368e3`: publication-oriented README and current documentation links.
+- `45dfba7`: contextualize the original research plan as historical.
+- `59d0b82`: historical-first dataset strategy, live/prospective forecasting as the preferred
+  supplementary direction, and legacy fused data as a candidate source-recovery investigation.
+- `acbaecf`: proportionate, automated-first quality assessment with bounded human review.
+
+The repository is sufficient to reconstruct the project and the immediate next action. The
+resume-session exercise identified missing milestone criteria and a consolidated backlog; both
+were subsequently established and reviewed. Other foundational workflows should be evaluated
+through practical use rather than expanded speculatively.
+
+The final discussion supported configurable forecast horizons and lookback windows, interpretable
+trend baselines, unattended staged experimentation, and LLM-assisted analytical triage with
+deterministic metrics and human scientific review. The [experimental strategy](experimental-strategy.md)
+preserves this direction; it is not an approved implementation plan.
+
+## R0.3 Reconciliation Checkpoint — December 19, 2026
+
+Adrien reviewed and supported the proposed experimental methodology and hybrid approach to
+controlled and exploratory research experimentation (`3ce9a74`).
+
+The research backlog was reconciled and provisionally prioritized. The repository organization
+was assessed, including documentation references, notebook imports, dataset utilities, tests, and
+development environments.
+
+Historical research documentation remains preserved. No immediate structural refactoring is
+required.
+
+No new scientific experiments were executed. Consequential methodological decisions remain subject
+to appropriate joint researcher approval.
+
+## R0.4 Planning Checkpoint
+
+Following the verified R0.3 merge (PR #20, revision `3f5b3d5`), Adrien agreed with the proposed
+research roadmap and initial R1 milestone. R0.4 establishes the research progression, bounded
+R1 scope, implementation increments, non-goals, acceptance criteria, and DCASS communication track.
+
+R1 will combine dataset validation and minimum viable experiment infrastructure, including
+historical persistence, M0 and cadence-aware M1 reproduction. BSTAR ablation is the preferred first
+new controlled scientific comparison, subject to appropriate joint researcher approval. Broad
+searches and new model families remain deferred until justified.
+
+Specific unseen evaluation periods, data-quality policies, scientific comparisons, and
+publication decisions remain unresolved pending availability assessment and joint review. No new
+scientific experiments or implementation changes have been performed.
+
 ## Next Action
 
-Complete final human review and merge the R0.2 development branch.
+Begin R1.1 — Dataset inventory and verification.
 
-All four foundational research and development workflows have been established:
+1. Perform a read-only inventory of existing historical source archives, versioned datasets,
+   manifests, and experimental artifacts in the research environment.
+2. Identify which inputs and recorded references are available for independent verification and
+   historical reproduction.
+3. Establish the first bounded canonicalization and forecast-pair verification tasks, preserving
+   published source and derived versions.
+4. Identify additional historical data availability and candidate unseen evaluation periods for
+   subsequent R1.2 review.
 
-- resume-session
-- close-session
-- plan-milestone
-- maintain-workflows
+Follow the [R1 milestone specification](milestones/r1.md) for the remaining increments and
+acceptance criteria. Confirm DCASS participation and abstract scope with both researchers; the
+January 15, 2027 priority abstract target is not contingent on R1 completion. February 5 is the
+fallback and March 9 the symposium.
 
-The session initialization workflow has been exercised successfully in a separate LLM conversation.
-
-The initial exercise identified missing milestone acceptance criteria and a missing consolidated
-research backlog. Both records have subsequently been established and reviewed.
-
-The follow-up repository review confirmed that sufficient context exists to reconstruct the
-immediate research direction, active milestone, and recommended next action.
-
-After R0.2 is merged, proceed to R0.3 using the following proposed sequence:
-
-1. Review and reconcile existing research documentation and critically re-evaluate consequential
-   historical decisions.
-2. Reconcile the initial research backlog against existing documentation and identified research
-   opportunities.
-3. Assess repository organization and identify justified, bounded housekeeping improvements.
-
-The decision review should consider original rationales, assumptions, supporting evidence,
-alternative approaches, subsequent findings, and potential implications for the research.
-
-Reconsideration does not authorize changes to approved scientific methodologies or historical
-experimental artifacts.
-
-The repository organization review should consider:
-
-- Directory and filename conventions.
-- Documentation overlap and outdated course-specific material.
-- Separation of exploratory notebooks from reusable research code.
-- Manuscript organization.
-- Obsolete files and unnecessary dependencies.
-- Preservation of historical reproducibility and existing references.
-
-Propose a bounded repository cleanup increment where appropriate. Defer substantial architectural
-refactoring until justified by research and implementation requirements.
-
-R0.4 will establish the initial deadline-aware research roadmap and prepare the first substantive
-implementation milestone.
-
-Avoid unnecessary expansion of the foundational development methodology. Improvements should be
-driven by practical experience.
+Preserve historical findings, distinguish exploratory from confirmatory research, and avoid
+unnecessary infrastructure expansion.
 
 ## Verification
 
@@ -267,7 +302,23 @@ The other foundational workflows remain subject to practical evaluation as they 
 
 The DCASS deadlines were verified against the official symposium website on December 12, 2026.
 
-The research backlog remains subject to comprehensive reconciliation during R0.3.
+Static review of the historical canonicalization and forecast-pair scripts confirmed the documented
+representative-selection and 24-hour matching policies. The scripts, datasets, and scientific
+results were not independently executed or reproduced. Independent canonical verification,
+representative-selection regression tests, remaining anomaly investigations, and applicable
+forecast-pair verification remain outstanding. Live collection coverage, legacy source JSON
+availability, and collection interruptions still require verification.
 
-The initial knowledge capture does not establish approval for the individual research investigations
-it describes.
+R0.3 reconciliation included a static repository-tree and documentation review at revision
+`3ce9a74`, including 65 relative Markdown link destinations, notebook imports, and build and test
+path dependencies. All detected relative file and directory destinations resolved; Markdown
+section anchors were not comprehensively checked. No tests, container builds, or historical
+experiments were executed as part of this assessment.
+
+The reconciled backlog and experimental strategy describe proposed investigations, not approved
+scientific methodologies.
+
+R0.4 established the research roadmap and R1 planning scope with Adrien's agreement. No new
+scientific experiments, dataset verification, container builds, or implementation work have been
+performed during this planning increment. Live artifact availability and the remaining joint
+scientific decisions must be established during R1.

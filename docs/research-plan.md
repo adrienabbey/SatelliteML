@@ -5,6 +5,32 @@
 **Project:** Evaluating the Impact of Space Weather and Unsupervised Clustering on Satellite Mean
 Motion Prediction Using XGBoost
 
+## Historical Context and Current Status
+
+This document preserves the research plan developed during the Fall 2026 Machine Learning course
+project.
+
+The original course project has since been completed, and its historical experimental results are
+preserved in the course-2026 release.
+
+The objectives, decisions, responsibilities, proposed deliverables, and approval checklists below
+reflect the circumstances under which the original research was planned. They should not
+automatically be interpreted as current commitments or permanent research restrictions.
+
+The transition to publication-oriented research provides an opportunity to reconsider methodological
+decisions, alternative research approaches, and previously deferred investigations.
+
+The original forecasting configurations and methodological decisions remain valuable historical
+references. Proposed revisions must be scientifically justified, appropriately reviewed, and
+evaluated without compromising historical reproducibility.
+
+For current project direction and planning, consult:
+
+- [Project Status](status.md)
+- [Research Foundation Milestone](milestones/r0.md)
+- [Research and Development Backlog](backlog.md)
+- [Analysis and Paper Planning Notes](analysis-and-paper-planning-notes.md)
+
 ## 1. Research Objective
 
 Our central research question is:

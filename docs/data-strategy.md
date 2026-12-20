@@ -170,7 +170,7 @@ Feature selection, scaling, imputation, sampling, and validation procedures shou
 reproducibility. Preprocessing and clustering models must be fitted using training-period data only,
 with chronological separation of training, validation, and test observations.
 
-## Current Recommendation
+## Historical Recommendation (November 2026)
 
 Preserve the existing fusion pipeline, original OMNI2 dataset, and historical orbital archives.
 
@@ -202,3 +202,109 @@ See the [2025 Dataset Guide](2025-datasets-guide.md) for implemented dataset loc
 
 **Open question:** Can environmental clustering provide incremental predictive value beyond the
 established orbital-only and raw-weather forecasting configurations?
+
+## Publication-Oriented Dataset Strategy
+
+Following completion of the original course project, the historical dataset strategy was
+reconsidered during R0.3.
+
+### Historical Data — Primary Research Direction
+
+Prioritize independently constructed historical orbital and environmental datasets for controlled,
+reproducible forecasting experiments.
+
+Expand historical coverage where scientifically justified and reserve appropriate unseen evaluation
+periods for confirmatory experiments.
+
+Preserve existing dataset versions and experimental results.
+
+### Live Data — Secondary Research Direction
+
+Investigate recently collected orbital and environmental observations as a supplementary research
+direction.
+
+Give particular consideration to availability-aware and prospective forecasting experiments.
+
+Assess collection coverage, timestamps, data quality, population differences, and suitability for
+independent evaluation before establishing experimental commitments.
+
+Limited historical coverage should not prevent exploratory investigation, but may restrict the
+strength of scientific conclusions.
+
+### Legacy Fused Data — Supplementary Investigation
+
+Preserve and investigate the original fused dataset.
+
+The archive may contain original JSON source observations that could support source-data recovery
+and reconstruction using improved processing and fusion methodologies. This possibility remains
+unverified.
+
+Known concerns include collection interruptions associated with storage capacity, repeated
+observations, source selection, and data freshness.
+
+Characterize these limitations before determining suitable research applications.
+
+Do not assume that the existing fused representation is either suitable or unsuitable for all
+research purposes.
+
+### Research Scope
+
+The initial publication remains focused on satellite mean-motion forecasting and the predictive
+contribution of environmental information.
+
+Broader satellite anomaly detection remains a candidate research direction. Distinguish anomalous
+orbital behavior, erroneous orbital estimates, and spacecraft operational failures.
+
+TLE-derived observations do not independently establish spacecraft operational health or
+responsiveness.
+
+### Data Quality and Canonicalization
+
+Prioritize independent dataset verification and proportionate data-quality assessment before
+extensive new model experimentation.
+
+Preserve original source observations and existing canonical dataset versions. Evaluate revised
+canonicalization and eligibility policies through separately versioned derived datasets.
+
+Favor automated validation across the complete dataset, including:
+
+- Structural integrity and parsing checks.
+- Source provenance and checksum validation.
+- Temporal and orbital consistency checks.
+- Identification of conflicting and near-coincident observations.
+- Statistical and physics-informed anomaly detection.
+- Verification of representative selection and forecast-pair construction.
+
+Anomaly indicators should support investigation rather than automatically establish that an
+observation is erroneous.
+
+Human review should focus on representative samples, consequential anomalies, ambiguous cases, and
+the justification of quality-control policies rather than exhaustive inspection of individual
+observations.
+
+Include samples of apparently normal observations where appropriate to assess potential weaknesses
+in anomaly detection.
+
+Bound manual investigations according to scientific relevance, researcher effort, and publication
+deadlines. Preserve unresolved findings when additional investigation is not currently justified.
+
+Define and review exclusion policies independently of their effects on held-out forecasting
+performance.
+
+Compare original and quality-filtered experimental populations, documenting exclusions, coverage
+changes, potential selection bias, and effects on reported results.
+
+Specific detection methods, thresholds, review budgets, and eligibility policies remain subject to
+subsequent experimental design and appropriate researcher approval.
+
+Related backlog entries include QC-01, QC-02, QC-03, QC-04, QC-05, and EVAL-08.
+
+### Decision Status
+
+Historical-first research with supplementary operational forecasting investigations is the preferred
+direction identified during R0.3 discussion with Adrien.
+
+Specific dataset acquisition, integration, experimental scope, and consequential methodological
+changes remain subject to milestone planning and appropriate joint researcher approval.
+
+Related backlog entries include DATA-01, DATA-02, DATA-03, QC-06, EVAL-04, and INFRA-07.
