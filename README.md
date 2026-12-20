@@ -85,20 +85,31 @@ Backlog entries represent candidate investigations rather than approved implemen
 
 ## Research Documentation
 
-Detailed research context, historical decisions, and methodologies are maintained in the following
-documents:
+### Current research direction
+
+- [Data Strategy](docs/data-strategy.md#publication-oriented-dataset-strategy)
+- [Experimental Research Strategy](docs/experimental-strategy.md)
+
+### Research and reproducibility references
+
+- [2025 Dataset Guide](docs/2025-datasets-guide.md)
+- [2025 TLE Dataset Audit](docs/tle-2025-audit.md)
+- [Analysis and Paper Planning Notes](docs/analysis-and-paper-planning-notes.md)
+- [GitHub Development Guide](docs/github-workflow.md)
+
+### Historical course-project planning
 
 - [Research Plan](docs/research-plan.md)
 - [Implementation Plan](docs/implementation-plan.md)
-- [Data Strategy](docs/data-strategy.md)
-- [Analysis and Paper Planning Notes](docs/analysis-and-paper-planning-notes.md)
 - [Clustering Integration Review](docs/clustering-integration-review.md)
 - [Clustering Onboarding](docs/clustering-onboarding.md)
-- [GitHub Development Guide](docs/github-workflow.md)
 
-Some documents preserve historical planning and decisions from the original course project. Consult
-the current project status and milestone documentation before treating historical proposals as
-active research commitments.
+Historical planning documents preserve their original objectives, decisions, implementation
+proposals, and checklists. They should not be interpreted as the current project roadmap.
+
+Consult the current project status, milestone specifications, and research backlog when identifying
+outstanding work. Preserve historical records and their relationships to existing experimental
+artifacts.
 
 ## Related Project
 

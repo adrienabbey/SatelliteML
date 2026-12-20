@@ -12,11 +12,13 @@ R0.1 — Research governance and AI usage policy: complete.
 
 R0.2 — Core research and development workflows: complete.
 
-Current increment: R0.3a — Documentation and decision review.
+R0.3 — Research knowledge and repository reconciliation: complete.
+
+Current increment: R0.4 — Research roadmap and implementation preparation.
 
 The milestone specification is maintained in [docs/milestones/r0.md](milestones/r0.md).
 
-The initial consolidated research backlog is maintained in [docs/backlog.md](backlog.md).
+The reconciled research backlog is maintained in [docs/backlog.md](backlog.md).
 
 Current decision records: [dataset strategy](data-strategy.md#publication-oriented-dataset-strategy)
 and [experimental research strategy](experimental-strategy.md).
@@ -188,9 +190,10 @@ rationales. Backlog entries do not constitute implementation commitments.
 
 ## R0.3a Session Checkpoint — December 19, 2026
 
-R0.2 is complete and merged (PR #18, main revision `31e07ef`). R0.3a is in progress on the
-documentation development branch `docs/r0-knowledge-reconciliation` (reviewed through
-`acbaecf`). Five verified documentation commits:
+At the earlier R0.3a checkpoint, R0.2 was complete and merged (PR #18, main revision
+`31e07ef`) and R0.3a was in progress on the documentation development branch
+`docs/r0-knowledge-reconciliation` (reviewed through `acbaecf`). Five verified documentation
+commits:
 
 - `887dc63`: close R0.2 and begin R0.3a.
 - `92368e3`: publication-oriented README and current documentation links.
@@ -209,39 +212,39 @@ trend baselines, unattended staged experimentation, and LLM-assisted analytical 
 deterministic metrics and human scientific review. The [experimental strategy](experimental-strategy.md)
 preserves this direction; it is not an approved implementation plan.
 
+## R0.3 Reconciliation Checkpoint — December 19, 2026
+
+Adrien reviewed and supported the proposed experimental methodology and hybrid approach to
+controlled and exploratory research experimentation (`3ce9a74`).
+
+The research backlog was reconciled and provisionally prioritized. The repository organization
+was assessed, including documentation references, notebook imports, dataset utilities, tests, and
+development environments.
+
+Historical research documentation remains preserved. No immediate structural refactoring is
+required.
+
+No new scientific experiments were executed. Consequential methodological decisions remain subject
+to appropriate joint researcher approval.
+
 ## Next Action
 
-Resume R0.3a at **experimental methodology and decision review, after the forecasting-horizon
-and baseline discussion**.
+Resume at R0.4 — Research roadmap and implementation preparation.
 
-1. Review orbital and weather feature selection, environmental representations (including K-means,
-   fuzzy C-means, alternative cluster counts, PCA and the denoising autoencoder), and model
-   objectives/selection against the existing notebooks and decision register. Seek human review of
-   consequential scientific choices; preserve candidate investigations rather than committing to
-   them prematurely.
-2. Review evaluation metrics, chronological partitions, statistical dependence, population and
-   temporal generalization, and independent confirmatory evaluation. Reconcile historical findings
-   and their limitations against recorded outputs.
-3. Review implementation and infrastructure decisions, particularly minimum viable reproducible
-   experiment execution, validation, artifact tracking, and research workload. No architecture or
-   tool selection is approved yet.
-4. Complete R0.3b backlog reconciliation, then R0.3c repository organization assessment. Classify
-   active guidance, reference documentation, and superseded historical records; consider a
-   dedicated archive for the latter. Preserve Git history and authoritative references; audit
-   notebook paths and links before moving files.
+1. Establish the initial deadline-aware research roadmap.
+2. Define the first substantive implementation milestone, combining independent dataset
+   verification with minimum viable reproducible experimentation.
+3. Identify historical data availability and requirements for reserving unseen confirmatory
+   evaluation periods.
+4. Establish the proposed R1 scope, prerequisites, non-goals, and acceptance criteria.
+5. Confirm DCASS participation, abstract scope, and publication-related decisions with both
+   researchers.
 
-The first substantive research work should prioritize independent dataset verification and bounded
-quality investigation, alongside narrowly scoped engineering as justified. Reserve unseen
-evaluation data before extensive model selection. Continue to preserve the original course release
-and experimental artifacts.
+January 15, 2027 remains the preferred DCASS abstract submission target, with February 5 as the
+fallback. The symposium is scheduled for March 9.
 
-R0.4 will define the deadline-aware roadmap and first implementation milestone. Confirm DCASS
-participation and priority abstract scope with both researchers; January 15, 2027 is the target
-and February 5 the fallback, not a deadline for completing every proposed experiment.
-
-No new scientific experiments or implementation changes were performed during this R0.3a review.
-R0.3 remains incomplete. Avoid unnecessary expansion of development methodology or premature
-architectural refactoring.
+Continue to preserve historical experimental results, distinguish exploratory from confirmatory
+research, and avoid unnecessary infrastructure expansion.
 
 ## Verification
 
@@ -287,7 +290,11 @@ representative-selection regression tests, remaining anomaly investigations, and
 forecast-pair verification remain outstanding. Live collection coverage, legacy source JSON
 availability, and collection interruptions still require verification.
 
-The research backlog remains subject to comprehensive reconciliation during R0.3.
+R0.3 reconciliation included a static repository-tree and documentation review at revision
+`3ce9a74`, including 65 relative Markdown link destinations, notebook imports, and build and test
+path dependencies. All detected relative file and directory destinations resolved; Markdown
+section anchors were not comprehensively checked. No tests, container builds, or historical
+experiments were executed as part of this assessment.
 
-The initial knowledge capture does not establish approval for the individual research investigations
-it describes.
+The reconciled backlog and experimental strategy describe proposed investigations, not approved
+scientific methodologies.

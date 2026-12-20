@@ -105,5 +105,5 @@ and appropriate joint researcher approval.
 No new experiments were executed or implementation changes authorized by this decision review.
 The historical results and initial publication scope remain preserved.
 
-Related backlog entries: MODEL-01, MODEL-04, MODEL-05, WEATHER-02, FEAT-03, EVAL-04, EVAL-06,
-EVAL-08, and INFRA-01 through INFRA-05.
+Related backlog entries: FEAT-03–04, WEATHER-01–04, CLUST-01–05, MODEL-01–05, EVAL-01–08,
+and INFRA-01–05.
