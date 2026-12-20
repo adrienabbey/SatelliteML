@@ -739,9 +739,11 @@ investigation. Participation and submission scope remain subject to joint resear
 
 ## 11. Provisional Research Sequencing
 
-The following progression was discussed during initial research planning.
+The following progression was discussed during initial research planning. It is retained as
+historical context and superseded for current planning by the [research roadmap](roadmap.md),
+which combines initial data validation and minimum viable experiment infrastructure in R1.
 
-It is not an approved implementation roadmap.
+It is not the current implementation roadmap.
 
 | Milestone | Candidate Objective |
 | --- | --- |
@@ -758,4 +760,6 @@ Dependencies may justify subdividing, reordering, or overlapping future mileston
 In particular, data validation and minimum viable experiment infrastructure may need to develop
 incrementally together.
 
-Assess and revise this progression during R0.4.
+R0.4 revised this progression; consult the [R1 milestone](milestones/r1.md) for approved planning
+scope and acceptance criteria. Individual scientific investigations remain subject to appropriate
+joint researcher approval.
