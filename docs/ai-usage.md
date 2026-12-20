@@ -66,6 +66,46 @@ an error.
 Potentially significant findings require supporting evidence rather than reliance on an LLM's
 interpretation.
 
+## Researcher Participation in Implementation
+
+Adrien intends to vary the degree of LLM assistance according to the
+scientific significance of the implementation and its educational value.
+
+Supporting engineering work, including validation utilities, automated
+tests, artifact management, and routine development tooling, may use
+directly generated code subject to appropriate review and verification.
+
+Implementations central to the research methodology should favor guided,
+collaborative development. This includes significant feature engineering,
+forecast construction, environmental representations, model training,
+and evaluation methodologies.
+
+For these implementations, Adrien intends to:
+
+- Understand the underlying mathematical and scientific concepts.
+- Examine implementation alternatives and their trade-offs.
+- Manually implement or transcribe proposed code in manageable increments.
+- Question, challenge, and revise proposed implementations where appropriate.
+- Understand relevant language features, development tools, and diagnostics.
+- Participate in testing, validation, and interpretation.
+
+The objective is to maintain meaningful intellectual involvement,
+technical understanding, and ownership of research decisions while
+benefiting from LLM-assisted development.
+
+The level of verification remains proportionate to the scientific
+consequences of an error, regardless of how code was produced.
+Supporting validation code must also be understood sufficiently to
+evaluate the evidence it generates.
+
+Manual transcription does not remove the need to acknowledge significant
+AI contributions. Human understanding, critical review, and informed
+decision-making are more important than the physical act of typing code.
+
+This describes Adrien's intended development and learning approach.
+Both researchers retain their established joint scientific authority
+and responsibilities.
+
 ## Data Access and Privacy
 
 Local and externally hosted LLMs may be considered for appropriate development tasks.
