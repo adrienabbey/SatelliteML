@@ -78,14 +78,14 @@ def check_hash(path: Path, expected: str) -> None:
 
 def as_object(value: object, label: str) -> JsonObject:
     if not isinstance(value, dict):
-        raise ValueError(f"{label}: expected a JSON object")
+        raise TypeError(f"{label}: expected a JSON object")
 
     # JSON objects have string keys; verify this at the boundary.
     result: JsonObject = {}
 
     for key, item in cast(dict[object, object], value).items():
         if not isinstance(key, str):
-            raise ValueError(f"{label}: expected a string key")
+            raise TypeError(f"{label}: expected a string key")
 
         result[key] = item
 
@@ -96,7 +96,7 @@ def get_text(manifest: JsonObject, key: str) -> str:
     value = manifest.get(key)
 
     if not isinstance(value, str):
-        raise ValueError(f"{key}: expected a string")
+        raise TypeError(f"{key}: expected a string")
 
     return value
 
@@ -105,7 +105,7 @@ def get_int(manifest: JsonObject, key: str) -> int:
     value = manifest.get(key)
 
     if not isinstance(value, int) or isinstance(value, bool):
-        raise ValueError(f"{key}: expected an integer")
+        raise TypeError(f"{key}: expected an integer")
 
     return value
 
@@ -118,7 +118,7 @@ def get_records(manifest: JsonObject, key: str) -> list[JsonObject]:
     value = manifest.get(key)
 
     if not isinstance(value, list):
-        raise ValueError(f"{key}: expected a JSON array")
+        raise TypeError(f"{key}: expected a JSON array")
 
     return [as_object(item, key) for item in cast(list[object], value)]
 
