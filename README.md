@@ -74,7 +74,9 @@ SatelliteML uses repository-backed project knowledge and human-directed, AI-assi
 Current planning and development records:
 
 - [Project Status](docs/status.md)
-- [Research Foundation Milestone](docs/milestones/r0.md)
+- [Research Roadmap](docs/roadmap.md)
+- [Active Milestone: R1 — Verified and Reproducible Experimentation](docs/milestones/r1.md)
+- [Completed Research Foundation Milestone](docs/milestones/r0.md)
 - [Research and Development Backlog](docs/backlog.md)
 - [Experimental Research Strategy](docs/experimental-strategy.md)
 - [Development Workflows](docs/workflows.md)
