@@ -12,14 +12,14 @@ value, dependencies, feasibility, researcher agreement, and publication objectiv
 
 ## Status
 
-Initial post-semester knowledge capture.
+Research backlog reconciled during R0.3 against the historical research documentation, experimental
+decision records, dataset audits, repository structure, and publication-oriented research discussions.
 
-This backlog consolidates research planning discussions and feedback received following the Fall
-2026 Machine Learning course project.
+The backlog retains candidate investigations rather than approved implementation commitments.
+Historical priorities may be reconsidered during milestone planning.
 
-It has not yet been comprehensively reconciled against all historical repository documentation.
-
-R0.3 will perform that reconciliation.
+The provisional priorities below inform R0.4 roadmap development without establishing a final
+implementation schedule.
 
 ## Historical Context
 
@@ -705,6 +705,37 @@ Related investigations: DATA-01 and EVAL-04.
 
 Student feedback is treated as motivation and candidate hypotheses, not independent scientific
 validation.
+
+## Provisional Research Priorities
+
+The following priorities reflect the R0.3 reconciliation and the experimental research strategy.
+Individual investigations may span multiple milestones.
+
+| Workstream | Related investigations |
+| --- | --- |
+| Initial data and experimentation foundation | DATA-01, DATA-05, QC-01–05, EVAL-01, EVAL-04, EVAL-08, INFRA-01–05, PUB-01 |
+| Initial scientific comparisons | FEAT-03–04, WEATHER-01–04, CLUST-01, MODEL-04–05, EVAL-02–03, EVAL-06 |
+| Expanded experimentation | FEAT-01–02, CLUST-02–05, MODEL-01–03, MODEL-06–07, EVAL-05, EVAL-07 |
+| Publication and symposium preparation | PUB-02–04 |
+| Supplementary and deferred investigations | DATA-02–04, QC-06, WEATHER-05, INFRA-06–07, PUB-05 |
+
+DATA-01 initially concerns historical dataset availability and reservation of independent evaluation
+data, not unrestricted historical acquisition.
+
+Data validation and minimum viable experiment infrastructure should develop incrementally together.
+Publication preparation may proceed in parallel using verified historical evidence while additional
+experiments remain underway.
+
+Preserve more detailed historical investigation requirements, including:
+
+- Regression testing of valid orbital angular endpoints (QC-01, INFRA-05).
+- Forecast performance sensitivity to nominal versus actual matching intervals (MODEL-04, EVAL-03).
+- Chronologically valid cluster transitions, training-referenced diagnostic transformations, and
+  appropriate interpretation of fuzzy memberships (CLUST-03).
+- Manuscript consistency, figure provenance, and historical result limitations (PUB-01–03).
+
+The January 15, 2027 DCASS priority abstract deadline does not require completion of every research
+investigation. Participation and submission scope remain subject to joint researcher agreement.
 
 ## 11. Provisional Research Sequencing
 
