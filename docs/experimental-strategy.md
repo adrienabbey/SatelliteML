@@ -18,6 +18,41 @@ to distinguish horizon effects from population differences.
 Retain persistence as a reference baseline and investigate interpretable alternatives, including
 recent-trend extrapolation using only observations available at the forecast origin.
 
+## Dataset and Methodological Assessment
+
+Adrien supported this direction in December 2026 following the initial R1.1 verification
+results. Move beyond reproducing historical code to critically assessing whether data and methods
+are fit for the research question.
+
+For existing and proposed datasets, feature representations, baselines, forecasting methods,
+and evaluations, consider the following in proportion to their scientific consequences:
+
+- **Correctness and provenance:** Reconstruct consequential transformations independently where
+  practical; verify identities, units, timing, eligibility, partition boundaries, and reproducibility.
+- **Coverage and representation:** Report denominators and attrition at each important stage.
+  Examine variation by satellite, relevant orbital characteristics, time, weather conditions,
+  missingness, and sampling cadence rather than relying on aggregate counts alone.
+- **Scientific validity:** Explain what each method measures, why its assumptions are appropriate,
+  what information is actually available at forecast time, and whether the model, target,
+  baselines, and metrics address the intended question.
+- **Robustness and usefulness:** Examine meaningful sensitivities, limitations, and alternative
+  explanations. Compare methods on common populations where appropriate; characterize changes in
+  the eligible population separately from changes in predictive performance.
+- **Evidence and scope:** Distinguish implementation checks from scientific validation and
+  historical replay from independent confirmation. Preserve unfavorable or inconclusive
+  observations. Prioritize checks and comparisons that could materially affect interpretations
+  or decisions; comprehensive assessment does not require exhaustive testing of every variant.
+
+Assess known weaknesses before introducing new policies or expanding exploratory searches.
+Document consequential assumptions, unresolved limitations, and the rationale for proposed
+method changes. Do not tune eligibility, outlier exclusions, or evaluation choices solely to
+obtain favorable findings. Obtain joint agreement on consequential scientific decisions before
+adopting them.
+
+Favor guided researcher-led development for core methodological code, with appropriately reviewed
+generated supporting verification and engineering utilities, as described in
+[AI usage and research accountability](ai-usage.md#researcher-participation-in-implementation).
+
 ## Experiment Execution
 
 Favor staged screening, budgeted search, and targeted follow-up investigations over unrestricted
@@ -102,8 +137,11 @@ spaces, horizons, objectives, metrics, data eligibility and evaluation policies,
 technology choices, and consequential scientific decisions remain subject to milestone planning
 and appropriate joint researcher approval.
 
-No new experiments were executed or implementation changes authorized by this decision review.
-The historical results and initial publication scope remain preserved.
+The R0.3a decision review did not execute new experiments or authorize implementation changes.
+R1.1 subsequently introduced independent dataset verification and exposed coverage limitations.
+Adrien's support for deliberate dataset and methodology assessment does not establish joint
+approval of specific revised policies. The historical results and initial publication scope remain
+preserved.
 
 Related backlog entries: FEAT-03–04, WEATHER-01–04, CLUST-01–05, MODEL-01–05, EVAL-01–08,
 and INFRA-01–05.

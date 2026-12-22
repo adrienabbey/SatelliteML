@@ -8,7 +8,7 @@ Publication-oriented research and development.
 
 R0 — Research foundation: complete (R0.1 through R0.4).
 
-R1 — Verified and reproducible experimentation: ready to begin.
+R1 — Verified and reproducible experimentation: in progress.
 
 Current increment: R1.1 — Dataset inventory and verification.
 
@@ -42,8 +42,8 @@ adopted.
 
 ## Publication Opportunities and Constraints
 
-The researchers are considering presenting SatelliteML research at the 52nd Dayton-Cincinnati
-Aerospace Sciences Symposium (DCASS).
+Adrien reports that both researchers intend to participate in the 52nd Dayton-Cincinnati
+Aerospace Sciences Symposium (DCASS). Abstract scope and content remain subject to joint review.
 
 Official event information:
 
@@ -73,7 +73,7 @@ distinct deliverables.
 Research planning should account for these dates while avoiding unnecessary scope restrictions or
 excessive researcher workload.
 
-Participation, submission scope, and the longer-term publication venue remain subject to researcher
+Submission scope and the longer-term publication venue remain subject to joint researcher
 agreement.
 
 ## Historical Reference
@@ -180,7 +180,7 @@ rationales. Backlog entries do not constitute implementation commitments.
 
 ## Outstanding Decisions
 
-- DCASS participation and abstract submission scope.
+- DCASS abstract submission scope and content.
 - Longer-term publication venue.
 - Precise LLM-assisted manuscript preparation boundaries.
 - Historical periods to acquire and reserve for evaluation.
@@ -244,23 +244,60 @@ Specific unseen evaluation periods, data-quality policies, scientific comparison
 publication decisions remain unresolved pending availability assessment and joint review. No new
 scientific experiments or implementation changes have been performed.
 
+## R1.1 Dataset Verification Checkpoint — December 22, 2026
+
+On `feat/r1-1-dataset-verification` (through `3676b24`), four read-only verification utilities
+are implemented and available. Adrien executed the full 2025 checks against the preserved
+research artifacts and reported successful results:
+
+- Reference artifact identities, counts, schemas, manifests, source archives, and the two
+  manuscript-referenced clustering runs were checked. The historical weather v1 Parquet was
+  readable but has no independently recorded reference fingerprint; it remains historical.
+- Independent canonical representative selection reproduced all 17,644,640 canonical rows from
+  20,779,601 source records, with no observed representative, multiplicity, spread, or retained
+  source-record discrepancies.
+- Independent forecast-pair construction reproduced all 6,843,349 historical pairs, with no
+  missing, unexpected, or incorrectly matched pairs or changed rows. Only 40.78% of 16,781,145
+  eligible hourly origins obtained a valid target under the historical policy.
+- Independent weather-state construction reproduced all 8,760 nominal hourly states, and
+  independent alignment reproduced all 6,843,349 forecast rows without incorrect attachment or
+  nominal future-measurement violations. Of those pairs, 99.08% had all eight weather predictors.
+  Actual operational data availability remains unknown.
+
+See the [2025 dataset guide](2025-datasets-guide.md#4-verify-dataset-access) and
+[orbital audit](tle-2025-audit.md) for the reproducible checks, population counts, and limitations.
+The inventory located the 2025 historical sources, versioned derived datasets, and environmental
+clustering artifacts. Saved forecasting models were not located in the inspected model directory;
+this does not establish that none exist elsewhere. Historical forecasting results have not yet
+been independently reproduced. No source or published derived dataset was regenerated or changed.
+
+Adrien supports a more deliberate, evidence-led approach to data and methodological assessment:
+verify construction, characterize coverage and quality, evaluate whether samples and methods
+meaningfully address the research question, and explicitly consider limitations before expansion.
+See the [experimental strategy](experimental-strategy.md#dataset-and-methodological-assessment).
+This direction is not approval of a revised scientific policy. The researcher-led implementation
+approach is already recorded in [AI usage](ai-usage.md#researcher-participation-in-implementation).
+
 ## Next Action
 
-Begin R1.1 — Dataset inventory and verification.
+Continue R1.1 — Dataset inventory and verification. The independent construction checks have
+passed; R1.1 remains open pending dataset-readiness assessment and additional-data inventory.
 
-1. Perform a read-only inventory of existing historical source archives, versioned datasets,
-   manifests, and experimental artifacts in the research environment.
-2. Identify which inputs and recorded references are available for independent verification and
-   historical reproduction.
-3. Establish the first bounded canonicalization and forecast-pair verification tasks, preserving
-   published source and derived versions.
-4. Identify additional historical data availability and candidate unseen evaluation periods for
-   subsequent R1.2 review.
+1. Characterize matching coverage by satellite, orbital characteristics, time and environmental
+   conditions. Investigate the unmatched origins and whether the resulting population is
+   representative enough for the intended research question.
+2. Perform bounded quality analysis of consequential existing TLE anomalies, including checksum
+   exceptions, larger same-epoch disagreements, near-coincident epochs and affected forecast
+   endpoints. Preserve observations and report unresolved cases; do not change eligibility yet.
+3. Identify available additional historical periods, provenance, access and prior exposure for
+   R1.2 evaluation planning. Assess gaps and availability without prematurely choosing a holdout.
+4. Summarize dataset readiness, residual limitations, and useful regression fixtures; review R1.1
+   acceptance criteria before moving to R1.2.
 
 Follow the [R1 milestone specification](milestones/r1.md) for the remaining increments and
-acceptance criteria. Confirm DCASS participation and abstract scope with both researchers; the
-January 15, 2027 priority abstract target is not contingent on R1 completion. February 5 is the
-fallback and March 9 the symposium.
+acceptance criteria. Agree on DCASS abstract scope with both researchers. The January 15, 2027
+priority abstract target is not contingent on R1 completion. February 5 is the fallback and
+March 9 the symposium.
 
 Preserve historical findings, distinguish exploratory from confirmatory research, and avoid
 unnecessary infrastructure expansion.
@@ -302,12 +339,12 @@ The other foundational workflows remain subject to practical evaluation as they 
 
 The DCASS deadlines were verified against the official symposium website on December 12, 2026.
 
-Static review of the historical canonicalization and forecast-pair scripts confirmed the documented
-representative-selection and 24-hour matching policies. The scripts, datasets, and scientific
-results were not independently executed or reproduced. Independent canonical verification,
-representative-selection regression tests, remaining anomaly investigations, and applicable
-forecast-pair verification remain outstanding. Live collection coverage, legacy source JSON
-availability, and collection interruptions still require verification.
+During R0, static review of the historical canonicalization and forecast-pair scripts confirmed the
+documented representative-selection and 24-hour matching policies without independent execution.
+R1.1 subsequently verified the historical construction as described in the December 22 checkpoint.
+Persistent representative-selection and boundary regression fixtures, remaining anomaly
+investigations, live collection coverage, legacy source JSON availability, and collection
+interruptions still require appropriate review.
 
 R0.3 reconciliation included a static repository-tree and documentation review at revision
 `3ce9a74`, including 65 relative Markdown link destinations, notebook imports, and build and test
@@ -319,6 +356,7 @@ The reconciled backlog and experimental strategy describe proposed investigation
 scientific methodologies.
 
 R0.4 established the research roadmap and R1 planning scope with Adrien's agreement. No new
-scientific experiments, dataset verification, container builds, or implementation work have been
-performed during this planning increment. Live artifact availability and the remaining joint
-scientific decisions must be established during R1.
+scientific experiments, dataset verification, container builds, or implementation work were
+performed during that planning increment. R1.1 subsequently established the historical artifact
+availability and independent dataset checks described above; additional-data availability and
+remaining joint scientific decisions are outstanding.

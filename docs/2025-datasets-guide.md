@@ -1,9 +1,9 @@
 # SatelliteML — 2025 Dataset Guide
 
 **For:** SatelliteML contributors  
-**Updated:** November 27, 2026
+**Updated:** December 22, 2026
 
-**Status:** Final M0–M5 forecasting comparison complete
+**Status:** Historical M0–M5 forecasting comparison complete; independent R1.1 verification in progress
 
 ## 1. Project Status
 
@@ -318,6 +318,32 @@ Forecast-pair counts:
 
 This is the authoritative orbital forecasting population for M0–M5.
 
+#### Historical forecast-pair coverage
+
+The December 2026 independent forecast-pair verification reproduced the historical matching
+policy across all twelve monthly partitions. The following counts use eligible hourly input
+origins after orbital eligibility filtering and hourly thinning, before target matching:
+
+| Partition | Eligible hourly origins | Matched | Unmatched | Matched rate |
+| --- | ---: | ---: | ---: | ---: |
+| Training | 10,635,165 | 4,363,111 | 6,272,054 | 41.03% |
+| Validation | 2,915,061 | 1,147,047 | 1,768,014 | 39.35% |
+| Test | 3,230,919 | 1,333,191 | 1,897,728 | 41.26% |
+| Total | 16,781,145 | 6,843,349 | 9,937,796 | 40.78% |
+
+The matched rate is matched origins divided by eligible hourly origins, not by source records,
+unique satellites, or all possible forecast origins. Unmatched origins lack a valid target under
+the historical eligibility, 23–25 hour tolerance, or chronological partition constraints. They are
+not intrinsically erroneous observations. Monthly matching rates ranged from 37.66% (August) to
+44.22% (February).
+
+The six-million-plus matched pairs support substantial historical evaluation, but the approximately
+59% unmatched rate motivates analysis of coverage by satellite, temporal cadence, orbital and
+weather conditions, and split boundaries. It does not establish representativeness, operational
+forecast availability, or statistical independence. Compare coverage and common eligible origins
+when investigating alternative horizons, tolerances, and sampling policies. Establish revised
+policies through joint scientific review, not solely to increase coverage or improve metrics.
+
 ### Historical weather-enhanced forecasting dataset
 
 **Version:** `forecast_weather_2025_v1`
@@ -379,6 +405,12 @@ Coverage:
 | Training | 4,312,897 | 50,198 | 16 |
 | Validation | 1,140,033 | 7,014 | 0 |
 | Test | 1,327,224 | 5,967 | 0 |
+| Total | 6,780,154 | 63,179 | 16 |
+
+Complete weather coverage is 99.08% of the matched forecasting population. All 6,843,349 rows
+have an associated environmental state; having a state does not guarantee complete weather
+features. This percentage is conditional on successful orbital pairing, not coverage of all
+eligible hourly origins.
 
 All dataset integrity checks passed, including:
 
@@ -389,7 +421,10 @@ All dataset integrity checks passed, including:
 - Zero identified nominal future-measurement violations.
 - Zero environmental-state value mismatches.
 
-Both initial publication and subsequent reuse verification succeeded.
+Both initial publication and subsequent reuse verification succeeded. The December 2026
+independent check also reconstructed all hourly states directly from OMNI2 and verified the
+attachment to all twelve forecast-pair partitions with zero discrepancies. These results verify
+nominal measurement timing, not actual publication or real-time availability.
 
 Notebook 05 uses this dataset for all M0–M5 configurations and joins clustering features by
 `weather_state_id`.
@@ -493,6 +528,44 @@ counts.
 
 A complete verification example is provided in [Clustering Integration
 Review](clustering-integration-review.md).
+
+### Independent R1.1 verification
+
+Adrien executed the following full-year checks in December 2026 against the preserved 2025
+reference artifacts. The scripts are available in the repository at revision `3676b24`:
+
+| Utility | Scope and reported outcome |
+| --- | --- |
+| [Reference artifacts](../scripts/verify_reference_artifacts.py) | Source archive and reference fingerprints, manifests, Parquet counts/schema checks, monthly partitions, and two recorded clustering runs: passed |
+| [Canonical TLE](../scripts/verify_canonical_tle.py) | Independent grouped-priority representative selection; source identity/preservation, multiplicity, and mean-motion spread checks: passed for 17,644,640 rows |
+| [Forecast pairs](../scripts/verify_forecast_pairs.py) | Independent hourly-origin and nearest-target selection, partition restrictions, and row comparisons: passed for 6,843,349 pairs |
+| [Weather alignment](../scripts/verify_weather_alignment.py) | Independent nominal-interval construction and prior-state attachment; 8,760 states and 6,843,349 enriched rows: passed |
+
+From the repository root in the research Python environment, using the appropriate data root and
+original Space-Track ZIP:
+
+```bash
+python scripts/verify_reference_artifacts.py --tle-zip /path/to/2025.zip
+python scripts/verify_canonical_tle.py
+python scripts/verify_forecast_pairs.py
+python scripts/verify_weather_alignment.py
+```
+
+Use `--root` if the datasets are mounted at a different location. Forecast-pair and weather
+attachment checks also support `--month` for bounded checks; a monthly run does not establish
+full-year verification. The research environment reported Python 3.14.4, PyArrow 26.0.1, and DuckDB 1.4.5.
+The utilities do not overwrite source or derived artifacts; database-backed checks can use
+temporary spill storage.
+
+The historical weather v1 Parquet was readable (6,843,349 rows), but its current fingerprint is
+not independently pinned by the recorded inventory. The two selected clustering runs passed
+recorded artifact and manifest/provenance checks; the fits and prediction results have not been
+independently reproduced. Saved forecasting models were not found in the inspected model
+directory. These verification results do not validate orbital physics, representativeness, model
+performance, broader historical generalization, or operational availability.
+
+The next readiness assessment should investigate consequential quality exceptions and population
+coverage, determine additional historical availability, and preserve unresolved findings.
 
 ## 5. Explore Satellite Orbital History
 
