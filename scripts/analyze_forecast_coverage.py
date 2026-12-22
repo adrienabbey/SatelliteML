@@ -53,6 +53,7 @@ class Arguments(argparse.Namespace):
         super().__init__()
         self.root: Path = Path("/srv/satelliteml")
         self.month: int | None = None
+        self.orbital: bool = False
 
 
 def report(con: duckdb.DuckDBPyConnection) -> None:
@@ -137,10 +138,159 @@ def report(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
+def audit_orbital_month(
+    con: duckdb.DuckDBPyConnection,
+    path: Path,
+) -> None:
+    _ = con.execute(
+        """
+        CREATE OR REPLACE TEMP TABLE orbital_month AS
+        WITH joined AS (
+            SELECT a.norad_id,
+                   CASE
+                       WHEN isfinite(a.mean_motion_rev_day)
+                        AND a.mean_motion_rev_day > 0
+                       THEN 1440.0 / a.mean_motion_rev_day
+                   END AS period_min,
+                   a.inclination_deg,
+                   a.eccentricity,
+                   p.input_source_pair_no IS NOT NULL AS matched
+            FROM anchors a
+            LEFT JOIN read_parquet(?) p
+              ON a.source_pair_no = p.input_source_pair_no
+        ),
+        strata AS (
+            SELECT norad_id, matched,
+                   'period_min' AS characteristic,
+                   period_min AS feature_value,
+                   CASE
+                       WHEN period_min IS NULL
+                         OR NOT isfinite(period_min)
+                         OR period_min <= 0 THEN 'invalid'
+                       WHEN period_min < 120 THEN '<120'
+                       WHEN period_min < 360 THEN '120-<360'
+                       WHEN period_min < 720 THEN '360-<720'
+                       WHEN period_min < 1380 THEN '720-<1380'
+                       WHEN period_min < 1500 THEN '1380-<1500'
+                       ELSE '1500+'
+                   END AS band
+            FROM joined
+            UNION ALL
+            SELECT norad_id, matched,
+                   'inclination_deg', inclination_deg,
+                   CASE
+                       WHEN inclination_deg IS NULL
+                         OR NOT isfinite(inclination_deg)
+                         OR inclination_deg < 0
+                         OR inclination_deg > 180 THEN 'invalid'
+                       WHEN inclination_deg < 30 THEN '0-<30'
+                       WHEN inclination_deg < 60 THEN '30-<60'
+                       WHEN inclination_deg < 85 THEN '60-<85'
+                       WHEN inclination_deg < 95 THEN '85-<95'
+                       WHEN inclination_deg < 120 THEN '95-<120'
+                       WHEN inclination_deg < 150 THEN '120-<150'
+                       ELSE '150-180'
+                   END
+            FROM joined
+            UNION ALL
+            SELECT norad_id, matched,
+                   'eccentricity', eccentricity,
+                   CASE
+                       WHEN eccentricity IS NULL
+                         OR NOT isfinite(eccentricity)
+                         OR eccentricity < 0
+                         OR eccentricity >= 1 THEN 'invalid'
+                       WHEN eccentricity < 0.01 THEN '0-<0.01'
+                       WHEN eccentricity < 0.10 THEN '0.01-<0.10'
+                       WHEN eccentricity < 0.30 THEN '0.10-<0.30'
+                       WHEN eccentricity < 0.70 THEN '0.30-<0.70'
+                       ELSE '0.70-<1'
+                   END
+            FROM joined
+        )
+        SELECT characteristic, band, norad_id,
+               COUNT(*) AS origins,
+               COUNT(*) FILTER (WHERE matched) AS matched,
+               MIN(feature_value) AS min_value
+        FROM strata
+        GROUP BY characteristic, band, norad_id
+        """,
+        [str(path)],
+    )
+
+    check_counts(
+        con,
+        """
+        WITH totals AS (
+            SELECT characteristic,
+                   SUM(origins) AS origins, SUM(matched) AS matched
+            FROM orbital_month
+            GROUP BY characteristic
+        ),
+        reference_counts AS (
+            SELECT SUM(origins) AS origins, SUM(matched) AS matched
+            FROM month_counts
+        )
+        SELECT COUNT(*),
+               COUNT(*) FILTER (
+                   WHERE t.origins IS DISTINCT FROM r.origins
+                      OR t.matched IS DISTINCT FROM r.matched
+               )
+        FROM totals t
+        CROSS JOIN reference_counts r
+        """,
+        [],
+        {
+            "Orbital characteristics reconciled": 3,
+            "Orbital coverage count mismatches": 0,
+        },
+    )
+
+    _ = con.execute("""
+        CREATE TEMP TABLE IF NOT EXISTS orbital_counts AS
+        SELECT * FROM orbital_month WHERE FALSE
+    """)
+    _ = con.execute("INSERT INTO orbital_counts SELECT * FROM orbital_month")
+
+
+def report_orbital(con: duckdb.DuckDBPyConnection) -> None:
+    for characteristic in ("period_min", "inclination_deg", "eccentricity"):
+        print(f"\n=== Coverage by {characteristic} ===")
+        print(
+            con.sql(
+                """
+                WITH by_object AS (
+                    SELECT band, norad_id,
+                           SUM(origins) AS origins,
+                           SUM(matched) AS matched,
+                           MIN(min_value) AS min_value
+                    FROM orbital_counts
+                    WHERE characteristic = ?
+                    GROUP BY band, norad_id
+                )
+                SELECT band,
+                       COUNT(*) AS objects,
+                       COUNT(*) FILTER (WHERE matched > 0) AS with_pairs,
+                       SUM(origins) AS origins,
+                       SUM(matched) AS matched,
+                       ROUND(100.0 * SUM(matched) / SUM(origins), 2)
+                           AS origin_pct,
+                       ROUND(100.0 * AVG(matched::DOUBLE / origins), 2)
+                           AS mean_pct
+                FROM by_object
+                GROUP BY band
+                ORDER BY band = 'invalid', MIN(min_value)
+                """,
+                params=[characteristic],
+            )
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     _ = parser.add_argument("--root", type=Path, default=Path("/srv/satelliteml"))
     _ = parser.add_argument("--month", type=int, choices=range(1, 13))
+    _ = parser.add_argument("--orbital", action="store_true")
     args = Arguments()
     _ = parser.parse_args(namespace=args)
 
@@ -222,6 +372,8 @@ def main() -> None:
                 },
             )
             _ = con.execute("INSERT INTO monthly_counts SELECT * FROM month_counts")
+            if args.orbital:
+                audit_orbital_month(con, path)
 
         if args.month is None:
             check_counts(
@@ -235,6 +387,9 @@ def main() -> None:
             )
 
         report(con)
+
+        if args.orbital:
+            report_orbital(con)
 
 
 if __name__ == "__main__":
