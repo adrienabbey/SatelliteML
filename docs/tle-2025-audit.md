@@ -447,8 +447,18 @@ timestamps separated by less than one second were not consolidated.
 
 The original source Parquet remains unchanged.
 
-Canonicalization has completed its internal consistency checks. Independent validation and ML
-sampling evaluation are separate steps.
+Canonicalization completed its internal consistency checks during the historical work. Independent
+validation and ML sampling evaluation are separate steps.
+
+**December 22, 2026 verification update:** Adrien executed
+[`verify_canonical_tle.py`](../scripts/verify_canonical_tle.py) against the pinned source and
+canonical Parquet artifacts. The independent grouped-priority selection matched all 17,644,640
+canonical rows. The source contained 20,779,601 distinct source-pair IDs, 31,711 NORAD IDs, and
+zero null source identity fields. Missing or unexpected canonical observations, incorrect
+representative identifiers, incorrect source-record counts, incorrect mean-motion spreads, and
+missing or changed selected source records all numbered zero. The 3,134,961 consolidated source
+occurrences agree with the historical counts. This verifies deterministic exact-epoch selection,
+not the physical correctness of the selected TLEs or the treatment of near-coincident epochs.
 
 ### Proposed prediction task
 
@@ -560,21 +570,30 @@ persistence, orbital-only models, and models incorporating space weather.
 - [x] Establish an exploratory, hourly-thinned 24-hour persistence benchmark.
 - [x] Verify original and canonical TLE dataset readability from the collaborator's JupyterLab
   container.
+- [x] Independently verify canonical representative selection and retained source records (R1.1,
+  December 2026).
+- [x] Implement versioned forecasting sample generation and chronological partitions.
+- [x] Train and evaluate an orbital-only forecasting baseline; integrate historical OMNI2 and
+  evaluate raw weather and environmental clustering in the historical semester comparison.
+- [x] Independently verify forecast-pair and corrected weather-alignment construction (R1.1,
+  December 2026); see the [dataset guide](2025-datasets-guide.md).
 
 ### Remaining
 
-- [ ] Complete independent canonical Parquet verification.
 - [ ] Add regression tests for canonical representative selection and near-coincident epochs.
 - [ ] Add regression tests for the updated 360-degree angular-range validation.
 - [ ] Determine whether a revised source dataset version is warranted.
 - [ ] Investigate the 94 larger same-epoch mean-motion disagreements.
 - [ ] Characterize subsecond and near-coincident observations.
-- [ ] Reevaluate satellite eligibility after applying final sampling rules.
-- [ ] Implement versioned forecasting sample generation.
-- [ ] Establish chronological training, validation, and test partitions.
-- [ ] Train and evaluate an orbital-only forecasting baseline.
-- [ ] Integrate historical OMNI2 data with explicit temporal alignment.
-- [ ] Evaluate raw weather and environmental clustering features.
+- [ ] Reevaluate satellite eligibility and characterize the representativeness of the historical
+  matched population. Quantify coverage by satellite and orbital characteristics, and identify
+  how many forecast endpoints involve recorded checksum exceptions or large same-epoch
+  disagreements.
+- [ ] Assess whether identified anomalies warrant a proposed revised quality policy, retaining
+  original observations and historical results. Joint scientific review is required before any
+  revised eligibility or exclusion policy is adopted.
+- [ ] Independently reproduce historical forecasting results (R1.4); construction verification
+  alone does not reproduce model training or evaluation.
 
 ## 11. Reproducibility Notes
 
