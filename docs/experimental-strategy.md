@@ -53,6 +53,35 @@ Favor guided researcher-led development for core methodological code, with appro
 generated supporting verification and engineering utilities, as described in
 [AI usage and research accountability](ai-usage.md#researcher-participation-in-implementation).
 
+### Implications of R1.1 evidence
+
+The [2025 dataset guide](2025-datasets-guide.md) and [orbital audit](tle-2025-audit.md)
+establish substantial, heterogeneous matching coverage, retrospective population-label
+limitations, and a marked late-year change in near-coincident epochs. These motivate
+evaluation design rather than automatic removal or repartitioning.
+
+- Retain the original 2025 chronological partitions for historical reproduction. Do not
+  shuffle or move boundaries merely to homogenize observed quality distributions.
+- Assess a multi-year chronological development strategy and supplementary rolling-origin
+  validation, reserving a genuinely unseen final period before extensive selection.
+  Fit transformations only on permitted training data; protect label and lookback boundaries.
+- Compare coverage and model errors by observation cadence, orbital regime, object/constellation
+  category, quality flags, and scientifically justified, prespecified quiet/storm regimes.
+  Report sample and object counts, common-population comparisons, and pair-weighted and
+  equal-object summaries. Account for temporal and within-object dependence.
+- Treat retrospective catalog category and operational status as different variables.
+  Investigate time-appropriate status and identity evidence, including historical
+  pre-constellation populations. Separate models for plausibly maneuvering and non-maneuvering
+  cohorts, possibly with wider horizons/tolerances for sparse non-maneuvering cohorts, are
+  hypotheses; compare with a pooled baseline before adopting them. Do not infer maneuver
+  activity, or exclusive weather causation, from category or orbit alone.
+- Retain quality indicators and compare flagged and unflagged results using prespecified
+  sensitivity analyses. An endpoint-derived flag is not necessarily available at the
+  forecast origin. Do not use future metadata or labels as predictors.
+
+These are proposed next steps with Adrien's support for more deliberate assessment;
+specific policies, cohort definitions, and interpretation require joint review.
+
 ## Experiment Execution
 
 Favor staged screening, budgeted search, and targeted follow-up investigations over unrestricted
