@@ -362,6 +362,101 @@ No automatic merging of subsecond records has been performed.
 A future sensitivity analysis should evaluate whether near-coincident epochs inflate apparent
 observation density or affect forecasting-sample eligibility.
 
+### R1.1 follow-up: temporal prevalence and endpoint quality
+
+Adrien reported the following read-only diagnostics on the pinned 2025 raw, canonical, and
+forecast-pair artifacts in December 2026. The near-epoch indicator marks a canonical
+observation when either adjacent distinct epoch for the same NORAD ID is separated
+by 1–999,999 microseconds, across the full year before partition aggregation. The raw
+prevalence weights flagged canonical satellite/epoch groups by `source_records_at_epoch`;
+it does not count exact same-epoch duplicates as subsecond intervals. Forecast pairs
+are flagged if either source endpoint is flagged. These are diagnostic indicators,
+not automatically invalid observations, exclusion rules, or origin-available features
+(the following observation or target may be in the future).
+
+The canonical population had 1,673,744 flagged observations (9.49% of 17,644,640).
+The annual eligible hourly-origin population contained 824,031 flagged origins (4.91%
+of 16,781,145). All monthly forecast endpoints reconciled without missing matches.
+
+| Month | Raw % | Canonical % | Eligible origin % | Matched origin % | Matched target % | Both % | Either % | Affected IDs / monthly IDs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Jan | 2.76 | 2.46 | 1.21 | 1.14 | 1.03 | 0.20 | 1.97 | 11,111 / 26,900 |
+| Feb | 0.74 | 0.81 | 0.39 | 0.33 | 0.34 | 0.12 | 0.55 | 1,527 / 27,104 |
+| Mar | 0.87 | 0.96 | 0.46 | 0.45 | 0.48 | 0.18 | 0.76 | 2,112 / 27,161 |
+| Apr | 1.02 | 1.13 | 0.55 | 0.61 | 0.64 | 0.19 | 1.06 | 2,191 / 27,180 |
+| May | 0.98 | 1.09 | 0.53 | 0.58 | 0.61 | 0.20 | 0.98 | 2,063 / 27,462 |
+| Jun | 1.04 | 1.17 | 0.56 | 0.65 | 0.69 | 0.29 | 1.05 | 2,048 / 27,783 |
+| Jul | 1.08 | 1.19 | 0.57 | 0.65 | 0.66 | 0.25 | 1.05 | 2,620 / 28,113 |
+| Aug | 1.12 | 1.19 | 0.57 | 0.60 | 0.65 | 0.26 | 0.99 | 2,424 / 28,289 |
+| Sep | 4.56 | 4.59 | 2.30 | 2.25 | 2.83 | 0.76 | 4.32 | 16,945 / 28,508 |
+| Oct | 21.74 | 23.66 | 13.26 | 13.52 | 13.65 | 3.62 | 23.55 | 26,578 / 28,670 |
+| Nov | 24.91 | 27.54 | 15.82 | 16.18 | 16.77 | 4.27 | 28.68 | 27,135 / 28,907 |
+| Dec | 24.99 | 27.63 | 15.89 | 14.69 | 15.16 | 4.61 | 25.24 | 27,637 / 29,429 |
+
+Origin and target percentages use matched pairs as their denominator; eligible-origin,
+canonical, and raw columns each use their corresponding monthly populations. The rise
+is already present in the source-weighted population, begins in September, and affects
+over 92% of monthly IDs during October–December. Exact-epoch canonicalization increases
+late-year prevalence relative to the raw denominator, whereas hourly origin selection
+reduces it. Matched-origin prevalence is broadly comparable to eligible-origin
+prevalence. The two-endpoint union is not directly comparable with a single-endpoint
+rate. The results support an upstream change in the recorded data, not a shift created
+solely by forecast construction. They do not identify its cause or establish a physical
+or operational distribution shift.
+
+| Orbital period (minutes) | Train flagged % | Validation flagged % | Test flagged % |
+| --- | ---: | ---: | ---: |
+| Under 120 | 0.42 | 14.61 | 26.37 |
+| 120–under 360 | 2.40 | 21.65 | 37.01 |
+| 360–under 720 | 12.26 | 34.04 | 49.04 |
+| 720–under 1,380 | 13.11 | 36.81 | 49.04 |
+| 1,380–under 1,500 | 5.80 | 20.25 | 29.80 |
+| 1,500+ | 26.63 | 43.99 | 44.84 |
+
+Every populated orbital-period band shows a higher flagged rate in validation and test
+than in training. The change cannot be explained solely by one orbital-period band.
+Canonical checksum exceptions and large same-epoch spreads did not exhibit a comparable
+late-year increase; physical warnings remained sparse (eight in December), and only two
+parse exceptions occurred across the year.
+
+| Partition | Canonical consecutive subsecond intervals | Median gap (µs) | Identical mean motion | Large mean-motion changes | Median absolute change (rev/day) | P99 absolute change (rev/day) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Train | 69,871 | 35,424 | 2,991 | 45 | 3.90e-7 | 1.48e-4 |
+| Validation | 254,589 | 864 | 223,013 | 43 | 0 | 1.11e-5 |
+| Test | 523,997 | 864 | 476,077 | 18 | 0 | 2.77e-6 |
+
+Large mean-motion change here means an absolute change of at least 0.001 rev/day.
+Inclination changed in 35,642 / 13,464 / 16,979 intervals (train / validation / test);
+eccentricity changed in 66,046 / 22,106 / 27,382. The 864 µs median corresponds to
+one least-significant TLE epoch digit (10^-8 day; see the
+[CelesTrak TLE format](https://celestrak.org/NORAD/documentation/tle-fmt.php)).
+Identical mean motion alone does not establish duplicate physical states or identical
+TLE records. Source revisions, epoch quantization, changed catalog generation practices,
+and other explanations remain hypotheses pending source-field and provider investigation.
+
+| Population | Rows/pairs | Checksum | Parse | Physical | Large spread | Near epoch |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Canonical observations | 17,644,640 | 35,564 | 2 | 14 | 94 | 1,673,744 |
+| All forecast pairs | 6,843,349 | 5,350 | 0 | 11 | 32 | 575,270 |
+| Train pairs | 4,363,111 | 4,099 | 0 | 1 | 32 | 45,439 (1.04%) |
+| Validation pairs | 1,147,047 | 711 | 0 | 2 | 0 | 174,086 (15.18%) |
+| Test pairs | 1,333,191 | 540 | 0 | 8 | 0 | 355,745 (26.68%) |
+
+Pair counts represent at least one flagged endpoint; quality categories can overlap.
+The bounded characterization is sufficient to document the risk at R1.1 closeout,
+not to resolve whether specific records should be removed. These quality summaries
+were produced with ad hoc read-only Python/DuckDB diagnostics; the definitions,
+reference artifacts, and reported outputs are recorded here, but a dedicated replay
+utility and regression fixtures remain outstanding.
+
+Preserve existing chronological partitions for historical replay rather than homogenizing
+them after seeing these distributions. R1.2 should assess chronological multi-year
+evaluation, genuinely unseen holdout protection and supplementary rolling-origin
+validation. Later modeling should evaluate flagged/unflagged common populations and
+prespecified quiet/storm strata; investigate raw field differences, identity, and
+source-generation changes before proposing revised screening or near-epoch
+consolidation. No revised eligibility, threshold, or causal attribution is approved.
+
 ## 8. Per-Satellite Temporal Eligibility
 
 The per-satellite audit measured unique epochs, first-to-last coverage, and the proportion of
@@ -578,17 +673,21 @@ persistence, orbital-only models, and models incorporating space weather.
 - [x] Independently verify forecast-pair and corrected weather-alignment construction (R1.1,
   December 2026); see the [dataset guide](2025-datasets-guide.md).
 
+- [x] Characterize historical near-coincidence prevalence by processing stage, month, partition,
+  orbital period, and endpoint; compare subsecond orbital changes and other quality flags.
+- [x] Quantify satellite, orbital and retrospective catalog coverage and endpoint identity evidence.
+
 ### Remaining
 
 - [ ] Add regression tests for canonical representative selection and near-coincident epochs.
 - [ ] Add regression tests for the updated 360-degree angular-range validation.
 - [ ] Determine whether a revised source dataset version is warranted.
 - [ ] Investigate the 94 larger same-epoch mean-motion disagreements.
-- [ ] Characterize subsecond and near-coincident observations.
-- [ ] Reevaluate satellite eligibility and characterize the representativeness of the historical
-  matched population. Quantify coverage by satellite and orbital characteristics, and identify
-  how many forecast endpoints involve recorded checksum exceptions or large same-epoch
-  disagreements.
+- [ ] Investigate the underlying source of the late-year near-coincidence shift, including
+  raw-field differences and provider provenance; evaluate potential handling alternatives.
+- [ ] Reevaluate satellite eligibility and representativeness using time-appropriate population
+  metadata, environmental strata, and candidate policies. The initial coverage and quality
+  characterization is complete; see the [2025 dataset guide](2025-datasets-guide.md).
 - [ ] Assess whether identified anomalies warrant a proposed revised quality policy, retaining
   original observations and historical results. Joint scientific review is required before any
   revised eligibility or exclusion policy is adopted.
@@ -637,9 +736,9 @@ primary orbital fields. Differences in mean motion are generally small.
 Temporal coverage is promising: the median distinct-epoch interval is 9.799 hours, and 19,913
 satellites meet the initial exploratory screening criteria.
 
-However, near-coincident timestamps, source availability uncertainty, and same-epoch version
-selection must be handled before constructing defensible supervised-learning samples.
-
-Canonical orbital dataset v1 has now been generated and made accessible to both contributors. The
-next milestones are independent canonical validation and a versioned, leakage-aware forecasting
-sample generator.
+Canonical v1 and historical forecast pairs have passed independent construction verification.
+The substantial late-year near-coincidence shift, incomplete and heterogeneous matching coverage,
+identity uncertainties, and unknown operational availability remain limitations, not reasons to
+alter the historical artifacts silently. R1.2 evaluates a defensible independent evaluation design;
+R1.4 independently reproduces historical forecasting results. Revised quality policies require
+scientific review before adoption.

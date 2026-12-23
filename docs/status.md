@@ -10,7 +10,8 @@ R0 — Research foundation: complete (R0.1 through R0.4).
 
 R1 — Verified and reproducible experimentation: in progress.
 
-Current increment: R1.1 — Dataset inventory and verification.
+Current checkpoint: R1.1 dataset-readiness assessment complete; R1.2 — Independent evaluation
+strategy is next, subject to review of the R1.1 closeout.
 
 The [research roadmap](roadmap.md) defines the overall progression. The active milestone
 specification is maintained in [docs/milestones/r1.md](milestones/r1.md). The completed foundation
@@ -278,29 +279,77 @@ See the [experimental strategy](experimental-strategy.md#dataset-and-methodologi
 This direction is not approval of a revised scientific policy. The researcher-led implementation
 approach is already recorded in [AI usage](ai-usage.md#researcher-participation-in-implementation).
 
+## R1.1 Closeout Checkpoint — December 23, 2026
+
+R1.1 has established a verified reference foundation for historical replay, not scientific
+validation of every observation or an independent confirmatory dataset. Adrien reported
+successful full-year coverage, identity, and quality diagnostics after the December 22
+construction checks. The authoritative detailed findings are in the
+[2025 dataset guide](2025-datasets-guide.md), [orbital audit](tle-2025-audit.md), and
+[data strategy](data-strategy.md).
+
+- Of 16,781,145 eligible hourly origins, 6,843,349 matched (40.78%); 30,094 of 31,711 NORAD
+  IDs participated at least once. Equal-ID mean coverage was 36.31%. Coverage varies by
+  observation cadence, orbit, and retrospectively identified population.
+- A later Space-Track catalog snapshot supports retrospective composition diagnostics, not
+  historical operational status. Starlink-named payloads contribute about 33.72% of all
+  pairs after conservative identity reconciliation. 487 canonical IDs have unresolved
+  catalog identity; 6,837,916 matched pairs have agreeing endpoint designators, while
+  5,433 have conflict or unusable evidence. Identity agreement is not proof of physical
+  identity.
+- The recorded near-coincident-epoch shift is visible upstream of canonicalization and
+  across orbital-period bands. Near-epoch indicators affect 1.04%, 15.18%, and 26.68% of
+  historical train, validation, and test pairs respectively. Late-year median consecutive
+  subsecond gaps are 864 microseconds and most such intervals have identical mean motion.
+  Physical equivalence and the source mechanism are unresolved; preserve flags and the
+  original chronological partitions rather than homogenizing them.
+- Locally acquired annual standard hourly NASA OMNI2 files now span 2004–2025; all
+  192,864 expected hourly records are present and annual joint availability of the eight
+  selected fields ranges from 96.52% to 99.98%. Only the 2025 orbital archive was confirmed
+  locally; the 2004–2025 bulk listing provides candidates, not verified usable orbital
+  coverage. No additional year is designated an unseen holdout.
+
+No historical artifact or eligibility policy has been changed. Dedicated regression
+fixtures, source-level explanation of the near-epoch shift, individual investigation of
+large same-epoch disagreements, historically valid operational-status information,
+environmental-regime coverage, and forecasting-result reproduction remain open. They
+are tracked in the [backlog](backlog.md); they do not prevent evaluation-design work.
+Some quality and source-screening analyses were ad hoc read-only diagnostics, not
+persistent regression utilities. Reported evidence is from Adrien's runs, not an
+independent assistant execution.
+
+Adrien favors methodical, researcher-led development of central scientific methods and
+bounded expansion of the dataset. Additional historical data are an opportunity, not a
+requirement to include every year. Joint review with Dominic remains necessary before
+changing forecast construction, eligibility, partition policies, model selection,
+operational-status cohorts, or publication scope. Course feedback encouraged considering
+a journal submission and quiet/storm stratification; retain a concise core paper and
+place appropriate secondary detail in supporting material.
+
 ## Next Action
 
-Continue R1.1 — Dataset inventory and verification. The independent construction checks have
-passed; R1.1 remains open pending dataset-readiness assessment and additional-data inventory.
+Resume R1.2 — Independent evaluation strategy, after review and integration of the
+R1.1 verification and documentation work.
 
-1. Characterize matching coverage by satellite, orbital characteristics, time and environmental
-   conditions. Investigate the unmatched origins and whether the resulting population is
-   representative enough for the intended research question.
-2. Perform bounded quality analysis of consequential existing TLE anomalies, including checksum
-   exceptions, larger same-epoch disagreements, near-coincident epochs and affected forecast
-   endpoints. Preserve observations and report unresolved cases; do not change eligibility yet.
-3. Identify available additional historical periods, provenance, access and prior exposure for
-   R1.2 evaluation planning. Assess gaps and availability without prematurely choosing a holdout.
-4. Summarize dataset readiness, residual limitations, and useful regression fixtures; review R1.1
-   acceptance criteria before moving to R1.2.
+1. Inventory prior researcher exposure, additional orbital archive access, and candidate
+   year's coverage; plan a small pre-constellation/early-constellation/recent-year pilot
+   without inspecting a designated holdout. Record source provenance and quality criteria.
+2. Compare chronological multi-year evaluation designs; retain 2025 for historical replay
+   and exploratory development. Propose an untouched final evaluation period and potential
+   rolling-origin validation within development data, with boundary and lookback safeguards.
+3. Decide how to assess population, cadence, near-epoch quality and environmental regime
+   shifts without tuning on the final evaluation set. Define common-population comparisons,
+   weighting and reporting; reserve consequential choices for joint agreement.
+4. Document the proposed evaluation design and acquisition/approval blockers before
+   R1.3 runner implementation and large exploratory searches. No holdout is approved yet.
 
-Follow the [R1 milestone specification](milestones/r1.md) for the remaining increments and
-acceptance criteria. Agree on DCASS abstract scope with both researchers. The January 15, 2027
-priority abstract target is not contingent on R1 completion. February 5 is the fallback and
-March 9 the symposium.
+In parallel, agree on a bounded DCASS abstract with both researchers. The January 15, 2027
+priority abstract target is not contingent on R1 completion. February 5 is the fallback
+and March 9 the symposium. Existing historical results and verified dataset assessment
+can support an appropriately qualified abstract; do not promise uncompleted modeling.
 
-Preserve historical findings, distinguish exploratory from confirmatory research, and avoid
-unnecessary infrastructure expansion.
+Follow the [R1 milestone specification](milestones/r1.md). Preserve historical evidence,
+distinguish exploratory from confirmatory results, and prioritize progress over infrastructure.
 
 ## Verification
 
@@ -358,5 +407,6 @@ scientific methodologies.
 R0.4 established the research roadmap and R1 planning scope with Adrien's agreement. No new
 scientific experiments, dataset verification, container builds, or implementation work were
 performed during that planning increment. R1.1 subsequently established the historical artifact
-availability and independent dataset checks described above; additional-data availability and
-remaining joint scientific decisions are outstanding.
+availability, independent dataset checks, and bounded readiness assessment described above.
+Additional orbital acquisition/validation, holdout reservation, and remaining joint scientific
+decisions are outstanding.
