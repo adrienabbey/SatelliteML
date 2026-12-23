@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
+from catalog_coverage import prepare_catalog, report_catalog
 from verify_canonical_tle import CANONICAL_PARQUET, SATELLITES, check_counts
 from verify_forecast_pairs import ELIGIBLE_SQL, month_window, prepare_month
 from verify_reference_artifacts import (
@@ -54,6 +55,8 @@ class Arguments(argparse.Namespace):
         self.root: Path = Path("/srv/satelliteml")
         self.month: int | None = None
         self.orbital: bool = False
+        self.catalog: Path | None = None
+        self.catalog_sha256: str | None = None
 
 
 def report(con: duckdb.DuckDBPyConnection) -> None:
@@ -291,8 +294,13 @@ def main() -> None:
     _ = parser.add_argument("--root", type=Path, default=Path("/srv/satelliteml"))
     _ = parser.add_argument("--month", type=int, choices=range(1, 13))
     _ = parser.add_argument("--orbital", action="store_true")
+    _ = parser.add_argument("--catalog", type=Path)
+    _ = parser.add_argument("--catalog-sha256")
     args = Arguments()
     _ = parser.parse_args(namespace=args)
+
+    if (args.catalog is None) != (args.catalog_sha256 is None):
+        parser.error("--catalog and --catalog-sha256 must be supplied together")
 
     source = (
         args.root
@@ -387,6 +395,10 @@ def main() -> None:
             )
 
         report(con)
+
+        if args.catalog is not None and args.catalog_sha256 is not None:
+            prepare_catalog(con, source, args.catalog, args.catalog_sha256)
+            report_catalog(con)
 
         if args.orbital:
             report_orbital(con)
