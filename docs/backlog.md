@@ -62,6 +62,12 @@ conditions, and cross-year generalization.
 Begin with a justified multi-year pilot rather than acquiring every available historical year
 without a defined research objective.
 
+R1.1 acquired and screened standard hourly OMNI2 for 2004–2025; the orbital bulk archive
+listing covers the same years, but only 2025 was located locally. Propose a bounded pilot
+spanning pre-Starlink, early expansion, and recent populations; verify source coverage,
+provenance, and researcher exposure before designating any holdout. See
+[data strategy](data-strategy.md). Expand only when it answers a research question.
+
 ### DATA-02 — Existing fused dataset
 
 Investigate and resolve outstanding issues with Dominic's existing fused dataset and the associated
@@ -109,14 +115,19 @@ Ensure new datasets do not overwrite historical research artifacts.
 
 ### QC-01 — Independent dataset verification
 
-Complete outstanding independent verification of canonical TLE representative selection and
-forecast-pair construction.
+Independent verification of historical canonical representative selection, forecast-pair
+construction, and nominal weather alignment passed in R1.1. Retain these checks and add
+focused regression fixtures for representative selection, edge cases, and quality flags.
 
 Investigate same-epoch disagreements, near-coincident observations, target reuse, deterministic
 matching, and selection bias.
 
 Refer to the existing data-quality and forecast-pair findings in
 docs/analysis-and-paper-planning-notes.md.
+
+The [orbital audit](tle-2025-audit.md) and [2025 dataset guide](2025-datasets-guide.md)
+record completed R1.1 coverage, endpoint identity, and temporal-quality diagnostics. Source
+mechanism, persistent fixtures, target reuse assessment and revised eligibility remain open.
 
 ### QC-02 — Orbital anomaly investigation
 
@@ -132,6 +143,10 @@ Investigate possible source-record errors, catalog association issues, initial o
 revisions, or other explanations.
 
 Do not assume the cause without supporting evidence.
+
+Prioritize the 94 larger same-epoch disagreements and the broad late-2025 subsecond epoch
+shift documented in the orbital audit. Compare raw TLE fields, timestamp quantization,
+identity and provider provenance; avoid assuming duplicate physical states or maneuvers.
 
 ### QC-03 — Physics-informed and statistical quality controls
 
@@ -160,6 +175,10 @@ Propagate relevant quality flags into derived features and forecasting targets.
 
 Do not define cleaning rules solely from improvement in test metrics.
 
+No revised exclusion policy was adopted in R1.1. Compare flagged and unflagged pairs and
+common populations; flags computed from later endpoints are retrospective diagnostics and
+must not be treated as origin-available predictors.
+
 ### QC-05 — Environmental data quality
 
 Extend quality validation to environmental measurements, missing values, source revisions, cadence,
@@ -167,6 +186,11 @@ and availability.
 
 Preserve the distinction between retrospective measurement alignment and operational availability at
 forecast time.
+
+Annual hourly OMNI2 source screening indicates 96.52–99.98% joint eight-field completeness
+across 2004–2025. Check missingness and matching coverage conditional on weather regime,
+source revision and completed intervals. Higher-resolution products are a separate, deferred
+controlled comparison, not an automatic replacement.
 
 ### QC-06 — Source and population comparison
 
@@ -194,6 +218,12 @@ Evaluate whether models learn generalizable relationships rather than memorizing
 satellites or constellations.
 
 Consider constellation-specific analysis and held-out constellation evaluation.
+
+The December 2026 SATCAT snapshot is a retrospective identity and population diagnostic,
+not a 2025 operating-status series. Seek time-appropriate historical metadata, retain uncertain
+analyst-range/designator identities, distinguish payload from active/maneuvering status, and
+consider cohort-specific models only with scientific justification and suitable evidence.
+Investigate historical catalog access through approved provider channels before acquisition.
 
 ### FEAT-02 — Orbital context and derived features
 
@@ -466,6 +496,11 @@ Compare performance across:
 
 Retain both pair-weighted and equal-object evaluation where appropriate.
 
+R1.1 identified strong coverage differences by cadence, orbital period/eccentricity and
+retrospective catalog category. Quantify quiet versus disturbed conditions using a prespecified
+physical definition, and flagged versus unflagged populations; preserve sample counts and
+uncertainty. Avoid equating repeated pairs with independent observations.
+
 ### EVAL-04 — Temporal generalization
 
 Investigate rolling temporal validation and cross-year performance.
@@ -473,6 +508,10 @@ Investigate rolling temporal validation and cross-year performance.
 Reserve a genuinely unseen evaluation period before conducting extensive model selection.
 
 Do not repeatedly tune against the final evaluation partition.
+
+Do not homogenize historical chronological partitions to conceal the observed near-epoch
+shift. R1.2 should compare chronological multi-year designs and possible rolling-origin
+validation within development data, with the untouched final period protected from selection.
 
 ### EVAL-05 — Population generalization
 
@@ -643,6 +682,12 @@ proposed research investigation.
 
 Resolve the agreed boundaries for manuscript-related LLM assistance and applicable disclosure
 requirements.
+
+Course feedback praised the rigor of the analysis and suggested considering IEEE Transactions
+on Aerospace and Electronic Systems (TAES), along with quiet/storm stratification. Adrien
+prefers a concise primary manuscript narrative supported by appendices or supplementary
+reproducible analysis. These are suggestions, not a venue decision or acceptance. DCASS scope
+and longer-term publication strategy remain subject to both researchers' agreement.
 
 ### PUB-05 — Potential follow-up publications
 
