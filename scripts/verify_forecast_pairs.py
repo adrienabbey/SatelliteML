@@ -8,6 +8,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
+from orbital_identity import (
+    audit_pair_identity_month,
+    prepare_pair_identity_audit,
+    report_pair_identity,
+)
 from verify_canonical_tle import CANONICAL_PARQUET, check_counts
 from verify_reference_artifacts import (
     FORECAST_MANIFEST,
@@ -114,6 +119,7 @@ class Arguments(argparse.Namespace):
         super().__init__()
         self.root: Path = Path("/srv/satelliteml")
         self.month: int | None = None
+        self.identity: bool = False
 
 
 def month_window(month: int) -> tuple[datetime, datetime, str, datetime]:
@@ -185,6 +191,7 @@ def main() -> None:
         default=Path("/srv/satelliteml"),
     )
     _ = parser.add_argument("--month", type=int, choices=range(1, 13))
+    _ = parser.add_argument("--identity", action="store_true")
 
     args = Arguments()
     _ = parser.parse_args(namespace=args)
@@ -237,6 +244,8 @@ def main() -> None:
     ):
         _ = con.execute("SET TimeZone = 'UTC'")
         _ = con.execute(ELIGIBLE_SQL, [str(source)])
+        if args.identity:
+            prepare_pair_identity_audit(con, source)
 
         for month in months:
             start, end, split, split_end = month_window(month)
@@ -263,7 +272,13 @@ def main() -> None:
             prepare_month(con, start, end, split, split_end)
             verify_month(con, path, get_int(record, "anchors"), pair_count)
 
+            if args.identity:
+                audit_pair_identity_month(con, path, pair_count)
+
             total += pair_count
+
+        if args.identity:
+            report_pair_identity(con, total)
 
     if args.month is None:
         require(total == PAIR_COUNT, "Unexpected annual pair count")

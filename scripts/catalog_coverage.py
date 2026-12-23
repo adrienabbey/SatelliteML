@@ -5,6 +5,7 @@
 from pathlib import Path
 
 import duckdb
+from orbital_identity import register_designator_macros
 from verify_canonical_tle import CANONICAL_ROWS, SATELLITES, check_counts
 from verify_reference_artifacts import check_hash
 
@@ -147,55 +148,7 @@ def prepare_catalog(
         },
     )
 
-    # Remove formatting differences between TLE and SATCAT designators.
-    _ = con.execute("""
-        CREATE TEMP MACRO compact_designator(v) AS
-            regexp_replace(
-                UPPER(TRIM(COALESCE(v, ''))),
-                '[- ]',
-                '',
-                'g'
-            )
-    """)
-
-    # Expand two-digit launch years. This convention is bounded to
-    # the historical observations and the December 2026 catalog.
-    _ = con.execute("""
-        CREATE TEMP MACRO expanded_designator(v) AS
-            CASE
-                WHEN regexp_full_match(
-                    compact_designator(v),
-                    '[0-9]{5}[A-HJ-NP-Z]{1,3}'
-                )
-                THEN
-                    CASE
-                        WHEN TRY_CAST(
-                            SUBSTR(compact_designator(v), 1, 2)
-                            AS INTEGER
-                        ) >= 57
-                        THEN '19'
-                        ELSE '20'
-                    END || compact_designator(v)
-                ELSE compact_designator(v)
-            END
-    """)
-
-    # Reject incomplete and synthetic launch-zero designators.
-    _ = con.execute("""
-        CREATE TEMP MACRO normalized_designator(v) AS
-            CASE
-                WHEN regexp_full_match(
-                    expanded_designator(v),
-                    '[0-9]{7}[A-HJ-NP-Z]{1,3}'
-                )
-                AND TRY_CAST(
-                    SUBSTR(expanded_designator(v), 1, 4)
-                    AS INTEGER
-                ) BETWEEN 1957 AND 2026
-                AND SUBSTR(expanded_designator(v), 5, 3) <> '000'
-                THEN expanded_designator(v)
-            END
-    """)
+    register_designator_macros(con)
 
     _ = con.execute(
         """
