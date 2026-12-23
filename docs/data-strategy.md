@@ -218,6 +218,134 @@ periods for confirmatory experiments.
 
 Preserve existing dataset versions and experimental results.
 
+#### Historical source availability and OMNI2 screening (December 23, 2026)
+
+R1.1 inspected the Space-Track annual bulk TLE archive listing (nominally 2004–2025, with
+2004 split across eight ZIP files and 2005–2025 listed as single annual archives). Only the
+2025 orbital archive and derived orbital datasets were confirmed locally. Archive size and
+filename are not evidence of epoch coverage, completeness, or observation independence.
+Confirm actual epoch ranges, schema, identity, cadence, source quality, and monthly and
+population coverage when acquiring additional archives. The unusual 2004 multipart archive
+requires separate examination. 2026 was not in the inspected TLE listing.
+
+The standard NASA hourly ASCII product (`omni2_YYYY.dat`) is the existing reference.
+Adrien acquired 2004–2024 on December 23, 2026, between 07:19:57 and 07:20:47 UTC,
+using sequential requests that stopped on errors; the earlier 2025 reference was retained
+unchanged. The annual files were checked against their reported local download fingerprints.
+No new derived environmental dataset was published.
+
+Source directory: <https://cdaweb.gsfc.nasa.gov/pub/data/omni/low_res_omni/>.
+
+An independent read-only Python diagnostic checked the standard 327-character fixed-width
+records using [NASA's format documentation](https://cdaweb.gsfc.nasa.gov/pub/data/omni/low_res_omni/omni2.text).
+All 192,864 expected hours across the 22 years (including six leap years) were present in
+chronological order, with finite values in the eight selected fields. Each field was tested
+against its documented missing-value marker. The joint completeness rate was approximately
+98.86% overall (derived from rounded annual rates); annual values and longest consecutive
+incomplete stretches follow. The gap includes any missing selected feature, not necessarily
+all features. No hour had all eight missing; Kp, Dst, and ap had no fill values.
+Proton density was a recurring missing field. This screening does not establish measurement
+accuracy, revision equivalence, operational availability, complete storm coverage, or
+compatibility with the existing exporter for all years.
+
+| Year | Hours | Bt % | Bz % | Density % | Speed % | F10.7 % | All eight % | Gap (h) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2004 | 8,784 | 100.00 | 100.00 | 97.88 | 99.97 | 98.63 | 96.52 | 120 |
+| 2005 | 8,760 | 100.00 | 100.00 | 99.67 | 99.75 | 100.00 | 99.67 | 20 |
+| 2006 | 8,760 | 100.00 | 100.00 | 99.44 | 100.00 | 100.00 | 99.44 | 28 |
+| 2007 | 8,760 | 100.00 | 100.00 | 99.50 | 100.00 | 100.00 | 99.50 | 20 |
+| 2008 | 8,784 | 100.00 | 100.00 | 99.44 | 100.00 | 99.45 | 98.90 | 24 |
+| 2009 | 8,760 | 100.00 | 100.00 | 99.04 | 100.00 | 100.00 | 99.04 | 25 |
+| 2010 | 8,760 | 100.00 | 100.00 | 98.53 | 99.95 | 100.00 | 98.53 | 37 |
+| 2011 | 8,760 | 100.00 | 100.00 | 99.17 | 99.99 | 99.73 | 98.89 | 24 |
+| 2012 | 8,784 | 100.00 | 100.00 | 99.04 | 99.95 | 99.73 | 98.77 | 24 |
+| 2013 | 8,760 | 100.00 | 100.00 | 99.91 | 100.00 | 100.00 | 99.91 | 2 |
+| 2014 | 8,760 | 100.00 | 100.00 | 97.02 | 100.00 | 100.00 | 97.02 | 54 |
+| 2015 | 8,760 | 100.00 | 100.00 | 99.66 | 100.00 | 99.73 | 99.38 | 24 |
+| 2016 | 8,784 | 99.99 | 99.99 | 99.74 | 100.00 | 100.00 | 99.73 | 12 |
+| 2017 | 8,760 | 99.93 | 99.63 | 99.89 | 99.93 | 100.00 | 99.59 | 20 |
+| 2018 | 8,760 | 100.00 | 100.00 | 99.98 | 100.00 | 100.00 | 99.98 | 1 |
+| 2019 | 8,760 | 100.00 | 100.00 | 99.37 | 100.00 | 100.00 | 99.37 | 23 |
+| 2020 | 8,784 | 100.00 | 100.00 | 99.94 | 99.99 | 100.00 | 99.94 | 1 |
+| 2021 | 8,760 | 97.52 | 97.52 | 97.32 | 97.58 | 99.73 | 96.70 | 28 |
+| 2022 | 8,760 | 100.00 | 100.00 | 99.58 | 99.58 | 100.00 | 99.58 | 14 |
+| 2023 | 8,760 | 99.45 | 99.45 | 97.82 | 97.82 | 100.00 | 97.64 | 23 |
+| 2024 | 8,784 | 99.64 | 99.64 | 97.69 | 97.69 | 100.00 | 97.56 | 21 |
+| 2025 | 8,760 | 99.45 | 99.45 | 99.30 | 99.30 | 100.00 | 99.17 | 10 |
+
+The source screening preserves the historical feature definitions; `bt_nt` is NASA word 10
+(magnitude of the averaged field vector), not word 9 (average scalar magnitude). A future
+feature comparison may investigate the difference. Independent fixed-width character spans
+(zero-based, end exclusive) and fill markers used in the screening were: Bt 36:42 / 999.9;
+Bz GSM 78:84 / 999.9; density 123:129 / 999.9; speed 129:135 / 9999;
+Kp 218:221 / 99; Dst 225:231 / 99999; ap 294:298 / 999; F10.7 298:304 / 999.9.
+The 2025 source completeness (99.17%) is distinct from completeness after cadence-aware
+weather construction and attachment.
+
+Annual source SHA-256 fingerprints (local observed bytes, not provider-published hashes):
+
+```text
+5538ae44d3476bb84eb963d6892537a085a9707a296cd57d6a1960ea43f89b90  omni2_2004.dat
+9b99d08300d8e2a2cbeaeab073b2e0d83e31b5c925c0f465860430602ad07102  omni2_2005.dat
+27db7ba84a0889b0438fd4428e26128a2235bcf9e30b2a77bf678fab531bf4ea  omni2_2006.dat
+2bdae448301e6de3863e78643178628e3bcd39dee2aea111fe523d1e393217e7  omni2_2007.dat
+3115c8f3c1d28eaca6a4ada84ca2f36865d36d2b2db1c4f8a4c4ba667ac1e274  omni2_2008.dat
+1b8e29b6fd31b6b187dbad5499367526c8b34744f87dcc5aaaedb47c9e50f651  omni2_2009.dat
+5a70010684b553f740b95b31fb56d6ab99b0d545c6f02b11dd84141bbd8b60cb  omni2_2010.dat
+9a93c0e8b563a8ca6ae9c76448d2140ad00574ef65abc7a6504fdad1c3a196ce  omni2_2011.dat
+342612e8ed98fcc5952e4f33e3de92c657d6682728722716d68930b981f87faf  omni2_2012.dat
+46db595b661833960638cb1c44a9c90df55769907bdf1473ad5d9feb68e3d0d9  omni2_2013.dat
+8078580877128e53904084bf22cd712b347deb33c8db5133876baa19be2f57c0  omni2_2014.dat
+aaa291634e011715066ddcf59028e4db16d92495ebca88e4ac034edd1f0f4b19  omni2_2015.dat
+9a2be4f3e975ff307fcfcca5fc1a5d4cb9f04942a0aae47d9c3529303b51c51e  omni2_2016.dat
+b53494bc4fa719da1a5e6914c93307d2c9cfa1fa77abb3883e5925bfc9e0b3bc  omni2_2017.dat
+2f4b43cc5106d856a4765581eaf277f10506c002d72d927b21eca85776ae0b04  omni2_2018.dat
+8f4e57f313687b4fb86865dbb2df06adf414c7e496b99893b86013d91744b48e  omni2_2019.dat
+11c2de98f1fd1ebe0156ca36c439fd4063d28c95e3706ec8752e7f59eea41700  omni2_2020.dat
+c7a68a97abddd6842f26225b6ac5761cdb2f375aca2b5f53b752f7158ed2f211  omni2_2021.dat
+413ac4895d24cab0af4861710c437f12efab44f3cd6c814a614815fa0f2c8d88  omni2_2022.dat
+df74e09c22b126841835c0add8c46933b93118c33a1978f7e977f9488cf7d743  omni2_2023.dat
+41f3b5891ce3f1220719d5c1ea808f3014f28a1704557d3363eefb5ee7c249b1  omni2_2024.dat
+0c1cbad73ad812883a4c1ab49fbe30dda842d65efb89f5c0ea9f3447f9f52a5b  omni2_2025.dat
+```
+
+No overlapping year is excluded on this environmental completeness screening alone. A candidate
+bounded orbital pilot is 2017 (pre-Starlink), 2019 (early constellation expansion), and 2024
+(adjacent to 2025); this is an acquisition/characterization proposal, not a training partition or
+holdout selection. Additional years may be useful for solar-cycle, orbital-population, and
+tracking-practice comparisons. Consider prior exposure and reserve genuinely unseen evaluation
+data before extensive model selection. Data characterization and evaluation-period protection
+remain R1.2 work; historical 2025 results remain exploratory/historical.
+
+#### Environmental product choices
+
+Retain annual standard hourly OMNI2 files as the primary source; their independent fingerprints
+and selective refresh are preferable to replacing the reference with the mutable all-years file.
+Use NASA's [product overview](https://cdaweb.gsfc.nasa.gov/pub/data/omni/00readme.txt) and
+[OMNIWeb documentation](https://omniweb.gsfc.nasa.gov/html/about_data.html) when selecting sources.
+
+- OMNI_M is a COHOWeb-compatible subset in different vector coordinates, not a more complete
+  hourly replacement. Do not acquire it for the current investigation.
+- Extended hourly OMNI2 adds a solar Lyman-alpha index and can change schema; assess separately
+  if physically motivated. Do not silently substitute it for the standard reference.
+- Daily and 27-day averages discard temporal detail and NASA does not require a minimum number
+  of contributing observations. Derive lookback summaries from prior hourly observations with
+  explicit completeness criteria instead.
+- One- and five-minute HRO (high-resolution OMNI) use different time-shifting and field/index
+  definitions; higher resolution is not inherently better. Five-minute histories are a candidate
+  controlled comparison with fixed forecast populations. The modified HRO product uses definitive
+  Wind plasma inputs with documented accuracy/coverage trade-offs.
+- CDAWeb CDF is an alternative scientific data format, not an additional independent source of
+  observations. Retain the established ASCII-to-Parquet path unless a reason to change emerges.
+
+Consult [extended format documentation](https://cdaweb.gsfc.nasa.gov/pub/data/omni/low_res_omni/extended/aareadme_extended),
+[HRO methodology](https://omniweb.gsfc.nasa.gov/html/HROdocum.html), and
+[modified HRO documentation](https://cdaweb.gsfc.nasa.gov/pub/data/omni/high_res_omni/modified/00readme_modified).
+The candidate comparisons remain deferred. NASA revises historical products as improved inputs
+become available; record retrieval date, source identity, and the status of each index rather
+than overwriting pinned versions. Older OMNI records have changing spacecraft coverage and
+measurement availability; do not infer scientific suitability from uniform annual file size.
+
 ### Live Data — Secondary Research Direction
 
 Investigate recently collected orbital and environmental observations as a supplementary research
