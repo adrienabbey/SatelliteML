@@ -18,6 +18,70 @@ to distinguish horizon effects from population differences.
 Retain persistence as a reference baseline and investigate interpretable alternatives, including
 recent-trend extrapolation using only observations available at the forecast origin.
 
+## Dataset and Methodological Assessment
+
+Adrien supported this direction in December 2026 following the initial R1.1 verification
+results. Move beyond reproducing historical code to critically assessing whether data and methods
+are fit for the research question.
+
+For existing and proposed datasets, feature representations, baselines, forecasting methods,
+and evaluations, consider the following in proportion to their scientific consequences:
+
+- **Correctness and provenance:** Reconstruct consequential transformations independently where
+  practical; verify identities, units, timing, eligibility, partition boundaries, and reproducibility.
+- **Coverage and representation:** Report denominators and attrition at each important stage.
+  Examine variation by satellite, relevant orbital characteristics, time, weather conditions,
+  missingness, and sampling cadence rather than relying on aggregate counts alone.
+- **Scientific validity:** Explain what each method measures, why its assumptions are appropriate,
+  what information is actually available at forecast time, and whether the model, target,
+  baselines, and metrics address the intended question.
+- **Robustness and usefulness:** Examine meaningful sensitivities, limitations, and alternative
+  explanations. Compare methods on common populations where appropriate; characterize changes in
+  the eligible population separately from changes in predictive performance.
+- **Evidence and scope:** Distinguish implementation checks from scientific validation and
+  historical replay from independent confirmation. Preserve unfavorable or inconclusive
+  observations. Prioritize checks and comparisons that could materially affect interpretations
+  or decisions; comprehensive assessment does not require exhaustive testing of every variant.
+
+Assess known weaknesses before introducing new policies or expanding exploratory searches.
+Document consequential assumptions, unresolved limitations, and the rationale for proposed
+method changes. Do not tune eligibility, outlier exclusions, or evaluation choices solely to
+obtain favorable findings. Obtain joint agreement on consequential scientific decisions before
+adopting them.
+
+Favor guided researcher-led development for core methodological code, with appropriately reviewed
+generated supporting verification and engineering utilities, as described in
+[AI usage and research accountability](ai-usage.md#researcher-participation-in-implementation).
+
+### Implications of R1.1 evidence
+
+The [2025 dataset guide](2025-datasets-guide.md) and [orbital audit](tle-2025-audit.md)
+establish substantial, heterogeneous matching coverage, retrospective population-label
+limitations, and a marked late-year change in near-coincident epochs. These motivate
+evaluation design rather than automatic removal or repartitioning.
+
+- Retain the original 2025 chronological partitions for historical reproduction. Do not
+  shuffle or move boundaries merely to homogenize observed quality distributions.
+- Assess a multi-year chronological development strategy and supplementary rolling-origin
+  validation, reserving a genuinely unseen final period before extensive selection.
+  Fit transformations only on permitted training data; protect label and lookback boundaries.
+- Compare coverage and model errors by observation cadence, orbital regime, object/constellation
+  category, quality flags, and scientifically justified, prespecified quiet/storm regimes.
+  Report sample and object counts, common-population comparisons, and pair-weighted and
+  equal-object summaries. Account for temporal and within-object dependence.
+- Treat retrospective catalog category and operational status as different variables.
+  Investigate time-appropriate status and identity evidence, including historical
+  pre-constellation populations. Separate models for plausibly maneuvering and non-maneuvering
+  cohorts, possibly with wider horizons/tolerances for sparse non-maneuvering cohorts, are
+  hypotheses; compare with a pooled baseline before adopting them. Do not infer maneuver
+  activity, or exclusive weather causation, from category or orbit alone.
+- Retain quality indicators and compare flagged and unflagged results using prespecified
+  sensitivity analyses. An endpoint-derived flag is not necessarily available at the
+  forecast origin. Do not use future metadata or labels as predictors.
+
+These are proposed next steps with Adrien's support for more deliberate assessment;
+specific policies, cohort definitions, and interpretation require joint review.
+
 ## Experiment Execution
 
 Favor staged screening, budgeted search, and targeted follow-up investigations over unrestricted
@@ -102,8 +166,11 @@ spaces, horizons, objectives, metrics, data eligibility and evaluation policies,
 technology choices, and consequential scientific decisions remain subject to milestone planning
 and appropriate joint researcher approval.
 
-No new experiments were executed or implementation changes authorized by this decision review.
-The historical results and initial publication scope remain preserved.
+The R0.3a decision review did not execute new experiments or authorize implementation changes.
+R1.1 subsequently introduced independent dataset verification and exposed coverage limitations.
+Adrien's support for deliberate dataset and methodology assessment does not establish joint
+approval of specific revised policies. The historical results and initial publication scope remain
+preserved.
 
 Related backlog entries: FEAT-03–04, WEATHER-01–04, CLUST-01–05, MODEL-01–05, EVAL-01–08,
 and INFRA-01–05.
