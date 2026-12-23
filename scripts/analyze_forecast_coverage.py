@@ -7,7 +7,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
-from catalog_coverage import prepare_catalog, report_catalog
+from catalog_coverage import (
+    prepare_catalog,
+    report_catalog,
+    report_catalog_orbital,
+)
 from verify_canonical_tle import CANONICAL_PARQUET, SATELLITES, check_counts
 from verify_forecast_pairs import ELIGIBLE_SQL, month_window, prepare_month
 from verify_reference_artifacts import (
@@ -399,6 +403,9 @@ def main() -> None:
         if args.catalog is not None and args.catalog_sha256 is not None:
             prepare_catalog(con, source, args.catalog, args.catalog_sha256)
             report_catalog(con)
+
+            if args.orbital:
+                report_catalog_orbital(con)
 
         if args.orbital:
             report_orbital(con)

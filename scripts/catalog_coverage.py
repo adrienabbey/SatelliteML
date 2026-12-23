@@ -9,6 +9,90 @@ from verify_canonical_tle import CANONICAL_ROWS, SATELLITES, check_counts
 from verify_reference_artifacts import check_hash
 
 
+def report_catalog_orbital(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    """Report coverage jointly by catalog category and orbital period."""
+
+    check_counts(
+        con,
+        """
+        WITH expected AS (
+            SELECT norad_id, origins, matched
+            FROM object_counts
+            WHERE period = 'all'
+        ),
+        actual AS (
+            SELECT
+                norad_id,
+                SUM(origins) AS origins,
+                SUM(matched) AS matched
+            FROM orbital_counts
+            WHERE characteristic = 'period_min'
+            GROUP BY norad_id
+        )
+        SELECT COUNT(*)
+        FROM expected e
+        FULL OUTER JOIN actual a USING (norad_id)
+        WHERE e.origins IS DISTINCT FROM a.origins
+           OR e.matched IS DISTINCT FROM a.matched
+        """,
+        [],
+        {"Object-level orbital coverage mismatches": 0},
+    )
+
+    print("\n=== Coverage by orbital period and catalog category ===")
+    print(
+        con.sql("""
+            WITH grouped AS (
+                SELECT
+                    o.band,
+                    i.category,
+                    COUNT(DISTINCT o.norad_id) AS objects,
+                    SUM(o.origins) AS origins,
+                    SUM(o.matched) AS matched
+                FROM orbital_counts o
+                JOIN catalog_identity i USING (norad_id)
+                WHERE o.characteristic = 'period_min'
+                GROUP BY o.band, i.category
+            )
+            SELECT
+                band,
+                category,
+                objects,
+                origins,
+                matched,
+                ROUND(100.0 * matched / origins, 2)
+                    AS coverage_pct,
+                ROUND(
+                    100.0 * origins
+                    / SUM(origins) OVER (PARTITION BY band),
+                    2
+                ) AS origin_share_pct,
+                ROUND(
+                    100.0 * matched
+                    / NULLIF(
+                        SUM(matched) OVER (PARTITION BY band),
+                        0
+                    ),
+                    2
+                ) AS pair_share_pct
+            FROM grouped
+            ORDER BY
+                CASE band
+                    WHEN '<120' THEN 1
+                    WHEN '120-<360' THEN 2
+                    WHEN '360-<720' THEN 3
+                    WHEN '720-<1380' THEN 4
+                    WHEN '1380-<1500' THEN 5
+                    WHEN '1500+' THEN 6
+                    ELSE 7
+                END,
+                matched DESC
+        """)
+    )
+
+
 def prepare_catalog(
     con: duckdb.DuckDBPyConnection,
     source: Path,
