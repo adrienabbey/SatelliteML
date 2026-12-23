@@ -89,6 +89,19 @@ For these implementations, Adrien intends to:
 - Understand relevant language features, development tools, and diagnostics.
 - Participate in testing, validation, and interpretation.
 
+Use explicit task labels in collaborative sessions when useful:
+
+- **Copy/paste appropriate:** supporting verification, tests or routine tooling that Adrien
+  can apply directly after review, rather than manually transcribing solely for its own sake.
+- **Read-only diagnostic:** inspects existing artifacts without overwriting source or
+  derived datasets; explain any temporary storage or other side effects.
+- **Guided implementation:** central scientific code developed in manageable increments
+  with explanation, questions, alternative implementations, and researcher-led review.
+
+These labels communicate intended participation and side effects, not blanket authorization
+or a substitute for verifying supporting code. Scientific significance takes precedence
+when a diagnostic itself makes a consequential methodological choice.
+
 The objective is to maintain meaningful intellectual involvement,
 technical understanding, and ownership of research decisions while
 benefiting from LLM-assisted development.
