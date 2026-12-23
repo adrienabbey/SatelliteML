@@ -42,8 +42,8 @@ def report_catalog_orbital(
     )
 
     print("\n=== Coverage by orbital period and catalog category ===")
-    print(
-        con.sql("""
+
+    con.sql("""
             WITH grouped AS (
                 SELECT
                     o.band,
@@ -89,7 +89,10 @@ def report_catalog_orbital(
                     ELSE 7
                 END,
                 matched DESC
-        """)
+        """).show(
+        max_rows=100,
+        max_width=180,
+        max_col_width=40,
     )
 
 
