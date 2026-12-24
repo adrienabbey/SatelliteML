@@ -5,6 +5,7 @@ import json
 import sys
 import zipfile
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 
@@ -20,7 +21,20 @@ def checksum(line: str) -> str:
     return line[:68] + str((digits + line[:68].count("-")) % 10)
 
 
-def fixture_zip(tmp_path: Path, pairs: list[tuple[str, str]]) -> tuple[Path, dict]:
+class ExportParams(TypedDict):
+    archive_path: Path
+    output_root: Path
+    year: int
+    version: str
+    expected_zip_sha256: str
+    expected_member_sha256: str
+    expected_pairs: int
+
+
+def fixture_zip(
+    tmp_path: Path,
+    pairs: list[tuple[str, str]],
+) -> tuple[Path, ExportParams]:
     raw = "".join(f"{a}\n{b}\n" for a, b in pairs).encode("ascii")
     path = tmp_path / "2025.zip"
 
@@ -75,6 +89,8 @@ def test_preserve_unparseable_fields():
     corrupt = checksum(LINE2[:26] + "???????" + LINE2[33:])
     row = tle.parse_pair(LINE1.encode(), corrupt.encode(), 1)
 
+    assert row["orbital_parse_error"] is not None
+    assert "eccentricity" in row["orbital_parse_error"]
     assert not row["orbital_parse_ok"]
     assert not row["orbital_physical_ok"]
     assert row["eccentricity"] is None
@@ -89,7 +105,7 @@ def test_reject_mismatched_ids():
         tle.parse_pair(LINE1.encode(), other.encode(), 1)
 
 
-def test_export_preserves_duplicates_and_manifest(tmp_path):
+def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
     altered = LINE1[:-1] + "0"
     _, params = fixture_zip(
         tmp_path,
@@ -120,7 +136,7 @@ def test_export_preserves_duplicates_and_manifest(tmp_path):
         tle.export(**params)
 
 
-def test_failed_archive_does_not_publish(tmp_path):
+def test_failed_archive_does_not_publish(tmp_path: Path) -> None:
     _, params = fixture_zip(tmp_path, [(LINE1, LINE2)])
     params["expected_member_sha256"] = "0" * 64
 
@@ -140,7 +156,7 @@ def test_range_warning_without_dropping_record():
     assert row["line2"] == impossible
 
 
-def test_archive_hash_mismatch_before_publication(tmp_path):
+def test_archive_hash_mismatch_before_publication(tmp_path: Path) -> None:
     _, params = fixture_zip(tmp_path, [(LINE1, LINE2)])
     params["expected_zip_sha256"] = "0" * 64
 
@@ -150,7 +166,7 @@ def test_archive_hash_mismatch_before_publication(tmp_path):
     assert not params["output_root"].exists()
 
 
-def test_orphan_line_refuses_publication(tmp_path):
+def test_orphan_line_refuses_publication(tmp_path: Path) -> None:
     _, params = fixture_zip(tmp_path, [(LINE1, LINE2)])
     raw = (LINE1 + "\n" + LINE2 + "\n" + LINE1 + "\n").encode("ascii")
 
@@ -183,7 +199,11 @@ def test_reject_wrong_line_numbers():
         )
 
 
-def test_cli_accepts_member_checksum(tmp_path, monkeypatch, capsys):
+def test_cli_accepts_member_checksum(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     _, params = fixture_zip(tmp_path, [(LINE1, LINE2)])
 
     monkeypatch.setattr(

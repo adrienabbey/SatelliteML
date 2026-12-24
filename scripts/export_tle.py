@@ -11,10 +11,71 @@ import tempfile
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TypedDict, cast
 from zipfile import ZipFile, ZipInfo
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+
+class OrbitalFields[RealT, IntT](TypedDict):
+    mean_motion_dot_half_rev_day2: RealT
+    mean_motion_ddot_sixth_rev_day3: RealT
+    bstar: RealT
+    ephemeris_type: IntT
+    element_set_number: IntT
+    inclination_deg: RealT
+    raan_deg: RealT
+    eccentricity: RealT
+    arg_perigee_deg: RealT
+    mean_anomaly_deg: RealT
+    mean_motion_rev_day: RealT
+    rev_number_at_epoch: IntT
+
+
+class TleRow(OrbitalFields[float | None, int | None]):
+    source_pair_no: int
+    norad_id: int
+    epoch_utc: datetime
+    available_at_utc: datetime | None
+    classification: str
+    international_designator: str
+    orbital_parse_ok: bool
+    orbital_physical_ok: bool
+    orbital_parse_error: str | None
+    checksum_flags: int
+    line1: str
+    line2: str
+
+
+class ExportManifest(TypedDict):
+    dataset: str
+    version: str
+    exported_at_utc: str
+    source: str
+    archive_year: int
+    source_archive: str
+    source_archive_sha256: str
+    source_archive_bytes: int
+    source_member: str
+    source_member_sha256: str
+    source_member_bytes: int
+    source_member_zip_crc32: str
+    row_count: int
+    unique_norad_ids: int
+    earliest_epoch_utc: str
+    latest_epoch_utc: str
+    epoch_year_counts: dict[str, int]
+    missing_checksum_lines: int
+    mismatched_checksum_lines: int
+    valid_checksum_lines: int
+    orbital_parse_failures: int
+    orbital_physical_warnings: int
+    availability_policy: str
+    validation: str
+    parquet_sha256: str
+    exporter_script_sha256: str
+
 
 ALPHA5 = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 MAX_LINE_BYTES = 128
@@ -157,7 +218,7 @@ def parse_exponent(field: str, name: str) -> float:
     return (-1 if sign == "-" else 1) * (int(digits) / 100_000) * (10.0**exponent)
 
 
-def parse_orbital_fields(a: str, b: str) -> dict:
+def parse_orbital_fields(a: str, b: str) -> OrbitalFields[float, int]:
     ecc = b[26:33]
     if not re.fullmatch(r"[0-9]{7}", ecc):
         raise ValueError(f"Invalid eccentricity: {ecc!r}")
@@ -178,7 +239,7 @@ def parse_orbital_fields(a: str, b: str) -> dict:
     }
 
 
-def physical_ok(data: dict) -> bool:
+def physical_ok(data: OrbitalFields[float, int]) -> bool:
     """Check basic orbital ranges; this is not SGP4 propagation validation."""
     return (
         0 <= data["inclination_deg"] <= 180
@@ -190,7 +251,7 @@ def physical_ok(data: dict) -> bool:
     )
 
 
-def parse_pair(first: bytes, second: bytes, pair_no: int) -> dict:
+def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
     try:
         a = first.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
         b = second.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
@@ -214,11 +275,17 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> dict:
 
     epoch = parse_epoch(a)
 
+    orbital: OrbitalFields[float, int] | OrbitalFields[None, None]
+
     try:
-        orbital = parse_orbital_fields(a, b)
-        parsed_ok, is_physical, error = True, physical_ok(orbital), None
+        parsed = parse_orbital_fields(a, b)
+        orbital = parsed
+        parsed_ok, is_physical, error = True, physical_ok(parsed), None
     except ValueError as exc:
-        orbital = dict.fromkeys(NUMERIC_FIELDS)
+        orbital = cast(
+            OrbitalFields[None, None],
+            dict.fromkeys(NUMERIC_FIELDS),
+        )
         parsed_ok, is_physical, error = False, False, str(exc)
 
     return {
@@ -322,10 +389,10 @@ def export(
         info = select_tle_member(archive, year)
         member_name = info.filename
 
-        output_root.mkdir(parents=True, exist_ok=True)
-        destination = output_root / version
-        if destination.exists():
-            raise FileExistsError(f"Refusing to overwrite {destination}")
+    output_root.mkdir(parents=True, exist_ok=True)
+    destination = output_root / version
+    if destination.exists():
+        raise FileExistsError(f"Refusing to overwrite {destination}")
 
     staging = Path(tempfile.mkdtemp(prefix=f".{version}-", dir=output_root))
 
@@ -342,7 +409,7 @@ def export(
         satellite_ids: set[int] = set()
         epoch_years: Counter[int] = Counter()
         member_digest = hashlib.sha256()
-        rows: list[dict] = []
+        rows: list[TleRow] = []
 
         with (
             ZipFile(archive_path) as archive,
@@ -420,7 +487,7 @@ def export(
         if pq.read_metadata(parquet_path).num_rows != row_count:
             raise ValueError("Parquet row count mismatch")
 
-        manifest = {
+        manifest: ExportManifest = {
             "dataset": "space_track_tle",
             "version": version,
             "exported_at_utc": datetime.now(UTC).isoformat(),
