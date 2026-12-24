@@ -684,7 +684,9 @@ class ExportArguments(TypedDict):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     _ = parser.add_argument("--archive", type=Path, required=True)
-    _ = parser.add_argument("--output-root", type=Path, default=Path("/exports/orbital"))
+    _ = parser.add_argument(
+        "--output-root", type=Path, default=Path("/exports/orbital")
+    )
     _ = parser.add_argument("--year", type=int, required=True)
     _ = parser.add_argument("--version", required=True)
     _ = parser.add_argument("--expected-zip-sha256", required=True)
@@ -693,7 +695,7 @@ def main() -> None:
     _ = parser.add_argument("--expected-backslash-lines", type=int, default=0)
     _ = parser.add_argument("--expected-blank-lines", type=int, default=0)
 
-    args = cast(ExportArguments, vars(parser.parse_args()))
+    args = cast(ExportArguments, cast(object, vars(parser.parse_args())))
     manifest = export(
         archive_path=args["archive"],
         output_root=args["output_root"],
