@@ -11,7 +11,7 @@ import tempfile
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import TypedDict
 from zipfile import ZipFile, ZipInfo
 
 import pyarrow as pa
@@ -275,17 +275,13 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
 
     epoch = parse_epoch(a)
 
-    orbital: OrbitalFields[float, int] | OrbitalFields[None, None]
+    orbital: OrbitalFields[float, int] | None
 
     try:
-        parsed = parse_orbital_fields(a, b)
-        orbital = parsed
-        parsed_ok, is_physical, error = True, physical_ok(parsed), None
+        orbital = parse_orbital_fields(a, b)
+        parsed_ok, is_physical, error = True, physical_ok(orbital), None
     except ValueError as exc:
-        orbital = cast(
-            OrbitalFields[None, None],
-            dict.fromkeys(NUMERIC_FIELDS),
-        )
+        orbital = None
         parsed_ok, is_physical, error = False, False, str(exc)
 
     return {
@@ -295,7 +291,34 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
         "available_at_utc": None,
         "classification": a[7:8],
         "international_designator": a[9:17].strip(),
-        **orbital,
+        "mean_motion_dot_half_rev_day2": (
+            orbital["mean_motion_dot_half_rev_day2"] if orbital is not None else None
+        ),
+        "mean_motion_ddot_sixth_rev_day3": (
+            orbital["mean_motion_ddot_sixth_rev_day3"] if orbital is not None else None
+        ),
+        "bstar": orbital["bstar"] if orbital is not None else None,
+        "ephemeris_type": (orbital["ephemeris_type"] if orbital is not None else None),
+        "element_set_number": (
+            orbital["element_set_number"] if orbital is not None else None
+        ),
+        "inclination_deg": (
+            orbital["inclination_deg"] if orbital is not None else None
+        ),
+        "raan_deg": orbital["raan_deg"] if orbital is not None else None,
+        "eccentricity": (orbital["eccentricity"] if orbital is not None else None),
+        "arg_perigee_deg": (
+            orbital["arg_perigee_deg"] if orbital is not None else None
+        ),
+        "mean_anomaly_deg": (
+            orbital["mean_anomaly_deg"] if orbital is not None else None
+        ),
+        "mean_motion_rev_day": (
+            orbital["mean_motion_rev_day"] if orbital is not None else None
+        ),
+        "rev_number_at_epoch": (
+            orbital["rev_number_at_epoch"] if orbital is not None else None
+        ),
         "orbital_parse_ok": parsed_ok,
         "orbital_physical_ok": is_physical,
         "orbital_parse_error": error,
@@ -356,7 +379,7 @@ def export(
     expected_zip_sha256: str,
     expected_member_sha256: str,
     expected_pairs: int,
-) -> dict:
+) -> ExportManifest:
     if not 1957 <= year <= 2056:
         raise ValueError("Year outside supported two-digit TLE epoch range")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", version):
