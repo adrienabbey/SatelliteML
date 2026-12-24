@@ -16,6 +16,9 @@ import export_tle as tle
 LINE1 = "1 53714U 22107Q   25001.00717115  .07656503  12199-4  77600-3 0   523"
 LINE2 = "2 53714  53.1947 349.0621 0004642 190.2532 274.5489 16.37188990129300"
 
+QUARANTINE_FIRST = LINE1[:-1] + "0\\"
+QUARANTINE_SECOND = LINE1
+
 
 def checksum(line: str) -> str:
     digits = sum(int(char) for char in line[:68] if char.isdigit())
@@ -125,6 +128,10 @@ def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
     result = tle.export(**params)
 
     assert result["row_count"] == 4
+    assert result["source_pair_count"] == 4
+    assert result["quarantined_pair_count"] == 0
+    assert result["quarantine_file"] is None
+    assert result["quarantine_sha256"] is None
     assert result["physical_line_count"] == 8
     assert result["skipped_blank_lines"] == 0
     assert result["normalized_backslash_lines"] == 0
@@ -135,6 +142,7 @@ def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
 
     dest = params["output_root"] / params["version"]
     assert (dest / "observations.parquet").is_file()
+    assert not (dest / "quarantine.json").exists()
 
     manifest = cast(
         tle.ExportManifest,
@@ -409,3 +417,190 @@ def test_reject_backslash_on_line2(tmp_path: Path) -> None:
         )
 
     assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_quarantine_preserves_source_accounting(tmp_path: Path) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1 + "\\", LINE2),
+            (QUARANTINE_FIRST, QUARANTINE_SECOND),
+            (LINE1, LINE2),
+        ],
+    )
+
+    result = tle.export(
+        **params,
+        expected_backslash_lines=1,
+        quarantine_pair_no=2,
+    )
+
+    assert result["source_pair_count"] == 3
+    assert result["row_count"] == 2
+    assert result["quarantined_pair_count"] == 1
+    assert result["physical_line_count"] == 6
+    assert result["normalized_backslash_lines"] == 1
+    assert result["valid_checksum_lines"] == 4
+    assert result["mismatched_checksum_lines"] == 0
+
+    dest = params["output_root"] / params["version"]
+    rows = pq.read_table(dest / "observations.parquet").to_pylist()
+
+    assert [row["source_pair_no"] for row in rows] == [1, 3]
+
+    assert [(row["source_line1_no"], row["source_line2_no"]) for row in rows] == [
+        (1, 2),
+        (5, 6),
+    ]
+
+    path = dest / "quarantine.json"
+
+    assert result["quarantine_file"] == path.name
+    assert result["quarantine_sha256"] == tle.sha256_file(path)
+
+    record = cast(
+        tle.QuarantinedPair,
+        json.loads(path.read_text()),
+    )
+
+    assert record["archive_year"] == 2025
+    assert record["source_pair_no"] == 2
+    assert record["source_line1_no"] == 3
+    assert record["source_line2_no"] == 4
+    assert record["source_archive_sha256"] == params["expected_zip_sha256"]
+    assert record["source_member_sha256"] == params["expected_member_sha256"]
+    assert record["reason"] == "unexpected_two_line1_sequence"
+
+    assert bytes.fromhex(record["first_line_hex"]) == (QUARANTINE_FIRST + "\n").encode(
+        "ascii"
+    )
+
+    assert bytes.fromhex(record["second_line_hex"]) == (
+        QUARANTINE_SECOND + "\n"
+    ).encode("ascii")
+
+
+@pytest.mark.parametrize("pair_no", [None, 1, 3])
+def test_quarantine_requires_exact_designation(
+    tmp_path: Path,
+    pair_no: int | None,
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1, LINE2),
+            (QUARANTINE_FIRST, QUARANTINE_SECOND),
+            (LINE1, LINE2),
+        ],
+    )
+
+    with pytest.raises(ValueError):
+        _ = tle.export(**params, quarantine_pair_no=pair_no)
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+@pytest.mark.parametrize(
+    "malformed_pair",
+    [
+        (LINE1, LINE2),
+        (LINE1, QUARANTINE_SECOND),
+        (LINE1 + "\\", LINE1),
+        (QUARANTINE_FIRST, checksum(LINE1[:2] + "00029" + LINE1[7:])),
+    ],
+)
+def test_designated_quarantine_requires_observed_pattern(
+    tmp_path: Path,
+    malformed_pair: tuple[str, str],
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [malformed_pair, (LINE1, LINE2)],
+    )
+
+    with pytest.raises(ValueError, match="does not match"):
+        _ = tle.export(**params, quarantine_pair_no=1)
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_quarantine_refuses_additional_malformed_pair(tmp_path: Path) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (QUARANTINE_FIRST, QUARANTINE_SECOND),
+            (QUARANTINE_FIRST, QUARANTINE_SECOND),
+            (LINE1, LINE2),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="line numbers"):
+        _ = tle.export(**params, quarantine_pair_no=1)
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_quarantine_does_not_bypass_member_hash(tmp_path: Path) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (QUARANTINE_FIRST, QUARANTINE_SECOND),
+            (LINE1, LINE2),
+        ],
+    )
+
+    params["expected_member_sha256"] = "0" * 64
+
+    with pytest.raises(ValueError, match="Member SHA-256 mismatch"):
+        _ = tle.export(**params, quarantine_pair_no=1)
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_cli_accepts_quarantine_pair(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (QUARANTINE_FIRST, QUARANTINE_SECOND),
+            (LINE1, LINE2),
+        ],
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "export_tle.py",
+            "--archive",
+            str(params["archive_path"]),
+            "--output-root",
+            str(params["output_root"]),
+            "--year",
+            str(params["year"]),
+            "--version",
+            params["version"],
+            "--expected-zip-sha256",
+            params["expected_zip_sha256"],
+            "--expected-member-sha256",
+            params["expected_member_sha256"],
+            "--expected-pairs",
+            str(params["expected_pairs"]),
+            "--quarantine-pair-no",
+            "1",
+        ],
+    )
+
+    tle.main()
+
+    output = cast(
+        tle.ExportManifest,
+        json.loads(capsys.readouterr().out),
+    )
+
+    assert output["source_pair_count"] == 2
+    assert output["row_count"] == 1
+    assert output["quarantined_pair_count"] == 1

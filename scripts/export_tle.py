@@ -66,6 +66,10 @@ class ExportManifest(TypedDict):
     source_member_bytes: int
     source_member_zip_crc32: str
     row_count: int
+    source_pair_count: int
+    quarantined_pair_count: int
+    quarantine_file: str | None
+    quarantine_sha256: str | None
     physical_line_count: int
     skipped_blank_lines: int
     normalized_backslash_lines: int
@@ -82,6 +86,18 @@ class ExportManifest(TypedDict):
     validation: str
     parquet_sha256: str
     exporter_script_sha256: str
+
+
+class QuarantinedPair(TypedDict):
+    archive_year: int
+    source_archive_sha256: str
+    source_member_sha256: str
+    source_pair_no: int
+    source_line1_no: int
+    source_line2_no: int
+    reason: str
+    first_line_hex: str
+    second_line_hex: str
 
 
 ALPHA5 = "ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -374,6 +390,27 @@ def parse_pair(
     }
 
 
+def matches_quarantine_pattern(first: bytes, second: bytes) -> bool:
+    """Recognize the observed historical two-line-1 structural anomaly."""
+    a = first.removesuffix(b"\n").removesuffix(b"\r")
+    b = second.removesuffix(b"\n").removesuffix(b"\r")
+
+    return (
+        a.isascii()
+        and b.isascii()
+        and a.startswith(b"1 ")
+        and b.startswith(b"1 ")
+        and len(a) == 70
+        and a.endswith(b"\\")
+        and not a.endswith(b"\\\\")
+        and len(b) == 69
+        and b[-1:].isdigit()
+        and a[-2:-1].isdigit()
+        and a[2:7] == b[2:7]
+        and a[:-1] != b
+    )
+
+
 def select_tle_member(archive: ZipFile, year: int) -> ZipInfo:
     """Select an unambiguous TLE member from a supported archive layout."""
     basename = f"tle{year}.txt"
@@ -427,6 +464,7 @@ def export(
     expected_pairs: int,
     expected_backslash_lines: int = 0,
     expected_blank_lines: int = 0,
+    quarantine_pair_no: int | None = None,
 ) -> ExportManifest:
     if not 1957 <= year <= 2056:
         raise ValueError("Year outside supported two-digit TLE epoch range")
@@ -448,6 +486,9 @@ def export(
 
     if expected_blank_lines < 0:
         raise ValueError("Expected blank line count must be nonnegative")
+
+    if quarantine_pair_no is not None and not 1 <= quarantine_pair_no <= expected_pairs:
+        raise ValueError("Quarantine pair number out of range")
 
     archive_path = archive_path.resolve(strict=True)
     if not archive_path.is_file():
@@ -475,6 +516,8 @@ def export(
     try:
         parquet_path = staging / "observations.parquet"
         row_count = 0
+        source_pair_count = 0
+        quarantine: QuarantinedPair | None = None
         physical_line_count = 0
         skipped_blank_lines = 0
         normalized_backslash_lines = 0
@@ -502,7 +545,7 @@ def export(
 
                 if len(first) > MAX_LINE_BYTES:
                     raise ValueError(
-                        f"Orphaned/oversized TLE near pair {row_count + 1}"
+                        f"Orphaned/oversized TLE near pair {source_pair_count + 1}"
                     )
 
                 physical_line_count += 1
@@ -518,7 +561,7 @@ def export(
                         or skipped_blank_lines >= expected_blank_lines
                     ):
                         raise ValueError(
-                            f"Unexpected blank line near pair {row_count + 1}"
+                            f"Unexpected blank line near pair {source_pair_count + 1}"
                         )
 
                     skipped_blank_lines += 1
@@ -530,17 +573,44 @@ def export(
 
                 if not second or len(second) > MAX_LINE_BYTES:
                     raise ValueError(
-                        f"Orphaned/oversized TLE near pair {row_count + 1}"
+                        f"Orphaned/oversized TLE near pair {source_pair_count + 1}"
                     )
 
                 physical_line_count += 1
                 member_digest.update(second)
                 byte_count += len(second)
 
+                source_pair_count += 1
+
+                if source_pair_count > expected_pairs:
+                    raise ValueError("More source pairs than expected")
+
+                if source_pair_count == quarantine_pair_no:
+                    if (
+                        physical_line_count != first_no + 1
+                        or not matches_quarantine_pattern(first, second)
+                    ):
+                        raise ValueError(
+                            f"Designated quarantine pair {source_pair_count} does not match the expected structural anomaly"
+                        )
+
+                    quarantine = {
+                        "archive_year": year,
+                        "source_archive_sha256": zip_sha256,
+                        "source_member_sha256": expected_member_sha256.lower(),
+                        "source_pair_no": source_pair_count,
+                        "source_line1_no": first_no,
+                        "source_line2_no": physical_line_count,
+                        "reason": "unexpected_two_line1_sequence",
+                        "first_line_hex": first.hex(),
+                        "second_line_hex": second.hex(),
+                    }
+                    continue
+
                 row = parse_pair(
                     first,
                     second,
-                    row_count + 1,
+                    source_pair_count,
                     archive_year=year,
                     source_line1_no=first_no,
                     source_line2_no=physical_line_count,
@@ -555,9 +625,6 @@ def export(
 
                 if normalized_backslash_lines > expected_backslash_lines:
                     raise ValueError("More line-1 backslashes than expected")
-
-                if row_count > expected_pairs:
-                    raise ValueError("More source pairs than expected")
 
                 flags = row["checksum_flags"]
                 missing_checksums += int(bool(flags & 1)) + int(bool(flags & 2))
@@ -582,8 +649,11 @@ def export(
                     writer.write_table(pa.Table.from_pylist(rows, schema=SCHEMA))
                     rows.clear()
 
-                if row_count % 1_000_000 == 0:
-                    print(f"Converted {row_count:,} TLE pairs", file=sys.stderr)
+                if source_pair_count % 1_000_000 == 0:
+                    print(
+                        f"Processed {source_pair_count:,} source TLE pairs",
+                        file=sys.stderr,
+                    )
 
             if rows:
                 writer.write_table(pa.Table.from_pylist(rows, schema=SCHEMA))
@@ -592,12 +662,24 @@ def export(
 
         if actual_member_sha256 != expected_member_sha256.lower():
             raise ValueError(f"Member SHA-256 mismatch: {actual_member_sha256}")
+
         if byte_count != info.file_size:
             raise ValueError(
                 f"ZIP member size mismatch: {byte_count} != {info.file_size}"
             )
-        if row_count != expected_pairs:
-            raise ValueError(f"Pair count mismatch: {row_count} != {expected_pairs}")
+
+        if source_pair_count != expected_pairs:
+            raise ValueError(
+                f"Pair count mismatch: {source_pair_count} != {expected_pairs}"
+            )
+
+        quarantined_pair_count = int(quarantine is not None)
+
+        if quarantined_pair_count != int(quarantine_pair_no is not None):
+            raise ValueError("Quarantine count mismatch")
+
+        if row_count + quarantined_pair_count != source_pair_count:
+            raise ValueError("Source pair accounting mismatch")
 
         if skipped_blank_lines != expected_blank_lines:
             raise ValueError("Blank line count mismatch")
@@ -605,15 +687,31 @@ def export(
         if normalized_backslash_lines != expected_backslash_lines:
             raise ValueError("Line-1 backslash count mismatch")
 
-        if physical_line_count != 2 * row_count + skipped_blank_lines:
+        if physical_line_count != 2 * source_pair_count + skipped_blank_lines:
             raise ValueError("Physical line count mismatch")
 
         if min_epoch is None or max_epoch is None:
             raise ValueError("No valid TLE epochs found")
+
         if file_signature(archive_path) != before:
             raise ValueError("ZIP source changed during conversion")
+
         if pq.read_metadata(parquet_path).num_rows != row_count:
             raise ValueError("Parquet row count mismatch")
+
+        quarantine_file: str | None = None
+        quarantine_sha256: str | None = None
+
+        if quarantine is not None:
+            quarantine_file = "quarantine.json"
+            quarantine_path = staging / quarantine_file
+
+            _ = quarantine_path.write_text(
+                json.dumps(quarantine, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+
+            quarantine_sha256 = sha256_file(quarantine_path)
 
         manifest: ExportManifest = {
             "dataset": "space_track_tle",
@@ -629,6 +727,10 @@ def export(
             "source_member_bytes": byte_count,
             "source_member_zip_crc32": f"{info.CRC:08x}",
             "row_count": row_count,
+            "source_pair_count": source_pair_count,
+            "quarantined_pair_count": quarantined_pair_count,
+            "quarantine_file": quarantine_file,
+            "quarantine_sha256": quarantine_sha256,
             "physical_line_count": physical_line_count,
             "skipped_blank_lines": skipped_blank_lines,
             "normalized_backslash_lines": normalized_backslash_lines,
@@ -647,14 +749,17 @@ def export(
             "validation": (
                 "ZIP SHA-256 and member SHA-256, ZIP CRC, fixed-width TLE "
                 "pairs, expected normalization counts, catalog ID and epoch, "
-                "checksums, orbital field flags, Parquet row count"
+                "checksums and orbital field flags for exported observations, "
+                "source pair accounting, explicitly designated quarantine, "
+                "Parquet row count"
             ),
             "parquet_sha256": sha256_file(parquet_path),
             "exporter_script_sha256": sha256_file(Path(__file__)),
         }
 
         _ = (staging / "manifest.json").write_text(
-            json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
         )
 
         if destination.exists():
@@ -679,10 +784,12 @@ class ExportArguments(TypedDict):
     expected_pairs: int
     expected_backslash_lines: int
     expected_blank_lines: int
+    quarantine_pair_no: int | None
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+
     _ = parser.add_argument("--archive", type=Path, required=True)
     _ = parser.add_argument(
         "--output-root", type=Path, default=Path("/exports/orbital")
@@ -694,8 +801,10 @@ def main() -> None:
     _ = parser.add_argument("--expected-pairs", type=int, required=True)
     _ = parser.add_argument("--expected-backslash-lines", type=int, default=0)
     _ = parser.add_argument("--expected-blank-lines", type=int, default=0)
+    _ = parser.add_argument("--quarantine-pair-no", type=int, default=None)
 
     args = cast(ExportArguments, cast(object, vars(parser.parse_args())))
+
     manifest = export(
         archive_path=args["archive"],
         output_root=args["output_root"],
@@ -706,7 +815,9 @@ def main() -> None:
         expected_pairs=args["expected_pairs"],
         expected_backslash_lines=args["expected_backslash_lines"],
         expected_blank_lines=args["expected_blank_lines"],
+        quarantine_pair_no=args["quarantine_pair_no"],
     )
+
     print(json.dumps(manifest, indent=2, sort_keys=True))
 
 
