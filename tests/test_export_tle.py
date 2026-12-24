@@ -59,6 +59,10 @@ def test_sample_fields_and_epoch():
     assert row["epoch_utc"].year == 2025
     assert row["epoch_utc"].tzinfo is not None
     assert row["source_pair_no"] == 1
+    assert row["archive_year"] is None
+    assert row["source_line1_no"] is None
+    assert row["source_line2_no"] is None
+    assert row["normalization_flags"] == 0
     assert row["available_at_utc"] is None
     assert row["eccentricity"] == pytest.approx(0.0004642)
     assert row["mean_motion_rev_day"] == pytest.approx(16.37188990)
@@ -120,6 +124,9 @@ def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
     result = tle.export(**params)
 
     assert result["row_count"] == 4
+    assert result["physical_line_count"] == 8
+    assert result["skipped_blank_lines"] == 0
+    assert result["normalized_backslash_lines"] == 0
     assert result["unique_norad_ids"] == 1
     assert result["missing_checksum_lines"] == 2
     assert result["mismatched_checksum_lines"] == 1
@@ -232,6 +239,8 @@ def test_cli_accepts_member_checksum(
 
     output = json.loads(capsys.readouterr().out)
     assert output["row_count"] == 1
+    assert output["normalized_backslash_lines"] == 0
+    assert output["skipped_blank_lines"] == 0
 
 
 @pytest.mark.parametrize(
@@ -285,3 +294,111 @@ def test_reject_unexpected_archive_layout(
 
     with zipfile.ZipFile(path) as archive, pytest.raises(ValueError):
         _ = tle.select_tle_member(archive, 2017)
+
+
+def test_historical_normalization_and_provenance(tmp_path: Path) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1 + "\\", LINE2),
+            (LINE1[:-1] + "\\\n", LINE2[:-1]),
+            (LINE1, LINE2),
+        ],
+    )
+
+    result = tle.export(
+        **params,
+        expected_backslash_lines=2,
+        expected_blank_lines=1,
+    )
+
+    assert result["row_count"] == 3
+    assert result["physical_line_count"] == 7
+    assert result["skipped_blank_lines"] == 1
+    assert result["normalized_backslash_lines"] == 2
+    assert result["missing_checksum_lines"] == 2
+    assert result["mismatched_checksum_lines"] == 0
+    assert result["valid_checksum_lines"] == 4
+
+    dest = params["output_root"] / params["version"]
+    rows = tle.pq.read_table(dest / "observations.parquet").to_pylist()
+
+    assert [row["normalization_flags"] for row in rows] == [1, 3, 0]
+
+    assert [(row["source_line1_no"], row["source_line2_no"]) for row in rows] == [
+        (1, 2),
+        (3, 5),
+        (6, 7),
+    ]
+
+    assert [row["source_pair_no"] for row in rows] == [1, 2, 3]
+
+    assert rows[0]["line1"] == LINE1 + "\\"
+    assert rows[1]["line1"] == LINE1[:-1] + "\\"
+    assert rows[2]["line1"] == LINE1
+    assert all(row["archive_year"] == 2025 for row in rows)
+    assert all(row["orbital_parse_ok"] for row in rows)
+
+    assert result["source_member_sha256"] == params["expected_member_sha256"]
+
+
+@pytest.mark.parametrize(
+    "backslashes, blanks",
+    [(0, 0), (1, 0), (0, 1), (2, 1), (1, 2)],
+)
+def test_reject_unexpected_normalization_counts(
+    tmp_path: Path,
+    backslashes: int,
+    blanks: int,
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1 + "\\\n", LINE2),
+            (LINE1, LINE2),
+        ],
+    )
+
+    with pytest.raises(ValueError):
+        tle.export(
+            **params,
+            expected_backslash_lines=backslashes,
+            expected_blank_lines=blanks,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_reject_blank_line_between_pairs(tmp_path: Path) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1, LINE2 + "\n"),
+            (LINE1, LINE2),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="line numbers"):
+        tle.export(
+            **params,
+            expected_blank_lines=1,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_reject_backslash_on_line2(tmp_path: Path) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1 + "\\", LINE2 + "\\"),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="TLE line must be"):
+        tle.export(
+            **params,
+            expected_backslash_lines=1,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()

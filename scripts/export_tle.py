@@ -35,6 +35,10 @@ class OrbitalFields[RealT, IntT](TypedDict):
 
 class TleRow(OrbitalFields[float | None, int | None]):
     source_pair_no: int
+    archive_year: int | None
+    source_line1_no: int | None
+    source_line2_no: int | None
+    normalization_flags: int
     norad_id: int
     epoch_utc: datetime
     available_at_utc: datetime | None
@@ -62,6 +66,9 @@ class ExportManifest(TypedDict):
     source_member_bytes: int
     source_member_zip_crc32: str
     row_count: int
+    physical_line_count: int
+    skipped_blank_lines: int
+    normalized_backslash_lines: int
     unique_norad_ids: int
     earliest_epoch_utc: str
     latest_epoch_utc: str
@@ -82,6 +89,9 @@ MAX_LINE_BYTES = 128
 MAX_MEMBER_BYTES = 8 * 1024**3
 BATCH_SIZE = 50_000
 
+NORMALIZED_LINE1_BACKSLASH = 1
+NORMALIZED_INNER_BLANK = 2
+
 NUMERIC_FIELDS = (
     "mean_motion_dot_half_rev_day2",
     "mean_motion_ddot_sixth_rev_day3",
@@ -100,6 +110,10 @@ NUMERIC_FIELDS = (
 SCHEMA = pa.schema(
     [
         ("source_pair_no", pa.uint64()),
+        ("archive_year", pa.uint16()),
+        ("source_line1_no", pa.uint64()),
+        ("source_line2_no", pa.uint64()),
+        ("normalization_flags", pa.uint8()),
         ("norad_id", pa.uint32()),
         ("epoch_utc", pa.timestamp("us", tz="UTC")),
         ("available_at_utc", pa.timestamp("us", tz="UTC")),
@@ -251,7 +265,16 @@ def physical_ok(data: OrbitalFields[float, int]) -> bool:
     )
 
 
-def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
+def parse_pair(
+    first: bytes,
+    second: bytes,
+    pair_no: int,
+    *,
+    archive_year: int | None = None,
+    source_line1_no: int | None = None,
+    source_line2_no: int | None = None,
+    allow_line1_backslash: bool = False,
+) -> TleRow:
     try:
         a = first.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
         b = second.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
@@ -260,6 +283,25 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
 
     if not a.startswith("1 ") or not b.startswith("2 "):
         raise ValueError(f"Unexpected line numbers at pair {pair_no}")
+
+    raw_a = a
+    normalization_flags = 0
+
+    if (
+        allow_line1_backslash
+        and a.endswith("\\")
+        and not a.endswith("\\\\")
+        and len(a) in (69, 70)
+    ):
+        a = a[:-1]
+        normalization_flags |= NORMALIZED_LINE1_BACKSLASH
+
+    if (
+        source_line1_no is not None
+        and source_line2_no is not None
+        and source_line2_no > source_line1_no + 1
+    ):
+        normalization_flags |= NORMALIZED_INNER_BLANK
 
     flag_a, flag_b = checksum_status(a), checksum_status(b)
     flags = (
@@ -286,6 +328,10 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
 
     return {
         "source_pair_no": pair_no,
+        "archive_year": archive_year,
+        "source_line1_no": source_line1_no,
+        "source_line2_no": source_line2_no,
+        "normalization_flags": normalization_flags,
         "norad_id": sat,
         "epoch_utc": epoch,
         "available_at_utc": None,
@@ -323,7 +369,7 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> TleRow:
         "orbital_physical_ok": is_physical,
         "orbital_parse_error": error,
         "checksum_flags": flags,
-        "line1": a,
+        "line1": raw_a,
         "line2": b,
     }
 
@@ -379,6 +425,8 @@ def export(
     expected_zip_sha256: str,
     expected_member_sha256: str,
     expected_pairs: int,
+    expected_backslash_lines: int = 0,
+    expected_blank_lines: int = 0,
 ) -> ExportManifest:
     if not 1957 <= year <= 2056:
         raise ValueError("Year outside supported two-digit TLE epoch range")
@@ -395,6 +443,12 @@ def export(
     if not 1 <= expected_pairs <= 2**32 - 1:
         raise ValueError("Expected pair count out of range.")
 
+    if not 0 <= expected_backslash_lines <= expected_pairs:
+        raise ValueError("Expected backslash count out of range")
+
+    if expected_blank_lines < 0:
+        raise ValueError("Expected blank line count must be nonnegative")
+
     archive_path = archive_path.resolve(strict=True)
     if not archive_path.is_file():
         raise ValueError("Source must be a regular ZIP file.")
@@ -407,7 +461,6 @@ def export(
     if file_signature(archive_path) != before:
         raise ValueError("ZIP changed while hashing.")
 
-    member_name = f"data/exports/tle{year}.txt"
     with ZipFile(archive_path) as archive:
         info = select_tle_member(archive, year)
         member_name = info.filename
@@ -422,6 +475,9 @@ def export(
     try:
         parquet_path = staging / "observations.parquet"
         row_count = 0
+        physical_line_count = 0
+        skipped_blank_lines = 0
+        normalized_backslash_lines = 0
         byte_count = 0
         missing_checksums = 0
         mismatched_checksums = 0
@@ -444,22 +500,61 @@ def export(
                 if not first:
                     break
 
-                second = stream.readline(MAX_LINE_BYTES + 1)
-                if (
-                    not second
-                    or len(first) > MAX_LINE_BYTES
-                    or len(second) > MAX_LINE_BYTES
-                ):
+                if len(first) > MAX_LINE_BYTES:
                     raise ValueError(
                         f"Orphaned/oversized TLE near pair {row_count + 1}"
                     )
 
-                row = parse_pair(first, second, row_count + 1)
-
+                physical_line_count += 1
+                first_no = physical_line_count
                 member_digest.update(first)
+                byte_count += len(first)
+
+                second = stream.readline(MAX_LINE_BYTES + 1)
+
+                while second == b"\n":
+                    if (
+                        not first.startswith(b"1 ")
+                        or skipped_blank_lines >= expected_blank_lines
+                    ):
+                        raise ValueError(
+                            f"Unexpected blank line near pair {row_count + 1}"
+                        )
+
+                    skipped_blank_lines += 1
+                    physical_line_count += 1
+                    member_digest.update(second)
+                    byte_count += len(second)
+
+                    second = stream.readline(MAX_LINE_BYTES + 1)
+
+                if not second or len(second) > MAX_LINE_BYTES:
+                    raise ValueError(
+                        f"Orphaned/oversized TLE near pair {row_count + 1}"
+                    )
+
+                physical_line_count += 1
                 member_digest.update(second)
-                byte_count += len(first) + len(second)
+                byte_count += len(second)
+
+                row = parse_pair(
+                    first,
+                    second,
+                    row_count + 1,
+                    archive_year=year,
+                    source_line1_no=first_no,
+                    source_line2_no=physical_line_count,
+                    allow_line1_backslash=expected_backslash_lines > 0,
+                )
+
                 row_count += 1
+
+                normalized_backslash_lines += int(
+                    bool(row["normalization_flags"] & NORMALIZED_LINE1_BACKSLASH)
+                )
+
+                if normalized_backslash_lines > expected_backslash_lines:
+                    raise ValueError("More line-1 backslashes than expected")
 
                 if row_count > expected_pairs:
                     raise ValueError("More source pairs than expected")
@@ -503,6 +598,16 @@ def export(
             )
         if row_count != expected_pairs:
             raise ValueError(f"Pair count mismatch: {row_count} != {expected_pairs}")
+
+        if skipped_blank_lines != expected_blank_lines:
+            raise ValueError("Blank line count mismatch")
+
+        if normalized_backslash_lines != expected_backslash_lines:
+            raise ValueError("Line-1 backslash count mismatch")
+
+        if physical_line_count != 2 * row_count + skipped_blank_lines:
+            raise ValueError("Physical line count mismatch")
+
         if min_epoch is None or max_epoch is None:
             raise ValueError("No valid TLE epochs found")
         if file_signature(archive_path) != before:
@@ -524,6 +629,9 @@ def export(
             "source_member_bytes": byte_count,
             "source_member_zip_crc32": f"{info.CRC:08x}",
             "row_count": row_count,
+            "physical_line_count": physical_line_count,
+            "skipped_blank_lines": skipped_blank_lines,
+            "normalized_backslash_lines": normalized_backslash_lines,
             "unique_norad_ids": len(satellite_ids),
             "earliest_epoch_utc": min_epoch.isoformat(),
             "latest_epoch_utc": max_epoch.isoformat(),
@@ -538,8 +646,8 @@ def export(
             "availability_policy": "Publication time unknown; TLE epoch is not availability time",
             "validation": (
                 "ZIP SHA-256 and member SHA-256, ZIP CRC, fixed-width TLE "
-                "pairs, catalog ID and epoch, checksums, orbital field flags, "
-                "Parquet row count"
+                "pairs, expected normalization counts, catalog ID and epoch, "
+                "checksums, orbital field flags, Parquet row count"
             ),
             "parquet_sha256": sha256_file(parquet_path),
             "exporter_script_sha256": sha256_file(Path(__file__)),
@@ -570,6 +678,8 @@ def main() -> None:
     parser.add_argument("--expected-zip-sha256", required=True)
     parser.add_argument("--expected-member-sha256", required=True)
     parser.add_argument("--expected-pairs", type=int, required=True)
+    parser.add_argument("--expected-backslash-lines", type=int, default=0)
+    parser.add_argument("--expected-blank-lines", type=int, default=0)
 
     args = parser.parse_args()
     manifest = export(
@@ -580,6 +690,8 @@ def main() -> None:
         expected_zip_sha256=args.expected_zip_sha256,
         expected_member_sha256=args.expected_member_sha256,
         expected_pairs=args.expected_pairs,
+        expected_backslash_lines=args.expected_backslash_lines,
+        expected_blank_lines=args.expected_blank_lines,
     )
     print(json.dumps(manifest, indent=2, sort_keys=True))
 
