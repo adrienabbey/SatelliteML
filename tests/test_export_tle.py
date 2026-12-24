@@ -212,3 +212,56 @@ def test_cli_accepts_member_checksum(tmp_path, monkeypatch, capsys):
 
     output = json.loads(capsys.readouterr().out)
     assert output["row_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "member_name, metadata",
+    [
+        ("data/exports/tle2017.txt", []),
+        ("tle2017.txt", []),
+        (
+            "tle2017.txt",
+            ["__MACOSX/", "__MACOSX/._tle2017.txt"],
+        ),
+    ],
+)
+def test_select_supported_archive_member(
+    tmp_path: Path,
+    member_name: str,
+    metadata: list[str],
+) -> None:
+    path = tmp_path / "fixture.zip"
+
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(member_name, "fixture")
+
+        for name in metadata:
+            archive.writestr(name, b"")
+
+    with zipfile.ZipFile(path) as archive:
+        member = tle.select_tle_member(archive, 2017)
+
+    assert member.filename == member_name
+    assert member.file_size == len("fixture")
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        ["tle2016.txt"],
+        ["tle2017.txt", "data/exports/tle2017.txt"],
+        ["tle2017.txt", "unexpected.txt"],
+    ],
+)
+def test_reject_unexpected_archive_layout(
+    tmp_path: Path,
+    members: list[str],
+) -> None:
+    path = tmp_path / "fixture.zip"
+
+    with zipfile.ZipFile(path, "w") as archive:
+        for name in members:
+            archive.writestr(name, "fixture")
+
+    with zipfile.ZipFile(path) as archive, pytest.raises(ValueError):
+        _ = tle.select_tle_member(archive, 2017)

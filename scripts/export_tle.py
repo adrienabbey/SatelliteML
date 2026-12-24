@@ -11,7 +11,7 @@ import tempfile
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -238,6 +238,48 @@ def parse_pair(first: bytes, second: bytes, pair_no: int) -> dict:
     }
 
 
+def select_tle_member(archive: ZipFile, year: int) -> ZipInfo:
+    """Select an unambiguous TLE member from a supported archive layout."""
+    basename = f"tle{year}.txt"
+
+    supported_names = {
+        basename,
+        f"data/exports/{basename}",
+    }
+
+    entries = archive.infolist()
+
+    if len(entries) != len({entry.filename for entry in entries}):
+        raise ValueError("Duplicate ZIP member names")
+
+    candidates = [entry for entry in entries if entry.filename in supported_names]
+
+    if len(candidates) != 1:
+        raise ValueError("Expected exactly one supported TLE member")
+
+    member = candidates[0]
+
+    allowed_metadata: set[str] = (
+        {"__MACOSX/", f"__MACOSX/._{basename}"}
+        if member.filename == basename
+        else set()
+    )
+
+    unexpected = [
+        entry.filename
+        for entry in entries
+        if entry is not member and entry.filename not in allowed_metadata
+    ]
+
+    if unexpected:
+        raise ValueError(f"Unexpected ZIP members: {unexpected}")
+
+    if member.is_dir() or not 0 < member.file_size <= MAX_MEMBER_BYTES:
+        raise ValueError("ZIP member is empty or too large")
+
+    return member
+
+
 def export(
     *,
     archive_path: Path,
@@ -277,17 +319,13 @@ def export(
 
     member_name = f"data/exports/tle{year}.txt"
     with ZipFile(archive_path) as archive:
-        entries = archive.infolist()
-        if len(entries) != 1 or entries[0].filename != member_name:
-            raise ValueError("Unexpected ZIP member listing")
-        info = entries[0]
-        if not 0 < info.file_size <= MAX_MEMBER_BYTES or info.is_dir():
-            raise ValueError("ZIP member is empty or too large")
+        info = select_tle_member(archive, year)
+        member_name = info.filename
 
-    output_root.mkdir(parents=True, exist_ok=True)
-    destination = output_root / version
-    if destination.exists():
-        raise FileExistsError(f"Refusing to overwrite {destination}")
+        output_root.mkdir(parents=True, exist_ok=True)
+        destination = output_root / version
+        if destination.exists():
+            raise FileExistsError(f"Refusing to overwrite {destination}")
 
     staging = Path(tempfile.mkdtemp(prefix=f".{version}-", dir=output_root))
 
