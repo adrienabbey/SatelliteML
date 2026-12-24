@@ -5,8 +5,9 @@ import json
 import sys
 import zipfile
 from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, cast
 
+import pyarrow.parquet as pq
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -106,7 +107,7 @@ def test_reject_mismatched_ids():
     other = checksum(LINE2[:2] + "00029" + LINE2[7:])
 
     with pytest.raises(ValueError, match="disagree"):
-        tle.parse_pair(LINE1.encode(), other.encode(), 1)
+        _ = tle.parse_pair(LINE1.encode(), other.encode(), 1)
 
 
 def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
@@ -135,12 +136,15 @@ def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
     dest = params["output_root"] / params["version"]
     assert (dest / "observations.parquet").is_file()
 
-    manifest = json.loads((dest / "manifest.json").read_text())
+    manifest = cast(
+        tle.ExportManifest,
+        json.loads((dest / "manifest.json").read_text()),
+    )
     assert manifest == result
-    assert tle.pq.read_metadata(dest / "observations.parquet").num_rows == 4
+    assert pq.read_metadata(dest / "observations.parquet").num_rows == 4
 
     with pytest.raises(FileExistsError, match="overwrite"):
-        tle.export(**params)
+        _ = tle.export(**params)
 
 
 def test_failed_archive_does_not_publish(tmp_path: Path) -> None:
@@ -148,7 +152,7 @@ def test_failed_archive_does_not_publish(tmp_path: Path) -> None:
     params["expected_member_sha256"] = "0" * 64
 
     with pytest.raises(ValueError, match="Member SHA-256 mismatch"):
-        tle.export(**params)
+        _ = tle.export(**params)
 
     assert not (params["output_root"] / params["version"]).exists()
 
@@ -168,7 +172,7 @@ def test_archive_hash_mismatch_before_publication(tmp_path: Path) -> None:
     params["expected_zip_sha256"] = "0" * 64
 
     with pytest.raises(ValueError, match="ZIP SHA-256 mismatch"):
-        tle.export(**params)
+        _ = tle.export(**params)
 
     assert not params["output_root"].exists()
 
@@ -186,7 +190,7 @@ def test_orphan_line_refuses_publication(tmp_path: Path) -> None:
     params["expected_member_sha256"] = hashlib.sha256(raw).hexdigest()
 
     with pytest.raises(ValueError, match="Orphaned/oversized"):
-        tle.export(**params)
+        _ = tle.export(**params)
 
     assert not (params["output_root"] / params["version"]).exists()
 
@@ -199,7 +203,7 @@ def test_reject_wrong_line_numbers():
     incorrect_line2 = "1" + LINE2[1:]
 
     with pytest.raises(ValueError, match="line numbers"):
-        tle.parse_pair(
+        _ = tle.parse_pair(
             LINE1.encode(),
             incorrect_line2.encode(),
             1,
@@ -237,7 +241,10 @@ def test_cli_accepts_member_checksum(
 
     tle.main()
 
-    output = json.loads(capsys.readouterr().out)
+    output = cast(
+        tle.ExportManifest,
+        json.loads(capsys.readouterr().out),
+    )
     assert output["row_count"] == 1
     assert output["normalized_backslash_lines"] == 0
     assert output["skipped_blank_lines"] == 0
@@ -321,7 +328,7 @@ def test_historical_normalization_and_provenance(tmp_path: Path) -> None:
     assert result["valid_checksum_lines"] == 4
 
     dest = params["output_root"] / params["version"]
-    rows = tle.pq.read_table(dest / "observations.parquet").to_pylist()
+    rows = pq.read_table(dest / "observations.parquet").to_pylist()
 
     assert [row["normalization_flags"] for row in rows] == [1, 3, 0]
 
@@ -360,7 +367,7 @@ def test_reject_unexpected_normalization_counts(
     )
 
     with pytest.raises(ValueError):
-        tle.export(
+        _ = tle.export(
             **params,
             expected_backslash_lines=backslashes,
             expected_blank_lines=blanks,
@@ -379,7 +386,7 @@ def test_reject_blank_line_between_pairs(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="line numbers"):
-        tle.export(
+        _ = tle.export(
             **params,
             expected_blank_lines=1,
         )
@@ -396,7 +403,7 @@ def test_reject_backslash_on_line2(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="TLE line must be"):
-        tle.export(
+        _ = tle.export(
             **params,
             expected_backslash_lines=1,
         )

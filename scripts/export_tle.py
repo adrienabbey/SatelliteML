@@ -11,7 +11,7 @@ import tempfile
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, cast
 from zipfile import ZipFile, ZipInfo
 
 import pyarrow as pa
@@ -653,7 +653,7 @@ def export(
             "exporter_script_sha256": sha256_file(Path(__file__)),
         }
 
-        (staging / "manifest.json").write_text(
+        _ = (staging / "manifest.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
 
@@ -661,7 +661,7 @@ def export(
             raise FileExistsError(f"Refusing to overwrite {destination}")
 
         staging.chmod(0o750)
-        staging.rename(destination)
+        _ = staging.rename(destination)
         return manifest
 
     except BaseException:
@@ -669,29 +669,41 @@ def export(
         raise
 
 
+class ExportArguments(TypedDict):
+    archive: Path
+    output_root: Path
+    year: int
+    version: str
+    expected_zip_sha256: str
+    expected_member_sha256: str
+    expected_pairs: int
+    expected_backslash_lines: int
+    expected_blank_lines: int
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("/exports/orbital"))
-    parser.add_argument("--year", type=int, required=True)
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--expected-zip-sha256", required=True)
-    parser.add_argument("--expected-member-sha256", required=True)
-    parser.add_argument("--expected-pairs", type=int, required=True)
-    parser.add_argument("--expected-backslash-lines", type=int, default=0)
-    parser.add_argument("--expected-blank-lines", type=int, default=0)
+    _ = parser.add_argument("--archive", type=Path, required=True)
+    _ = parser.add_argument("--output-root", type=Path, default=Path("/exports/orbital"))
+    _ = parser.add_argument("--year", type=int, required=True)
+    _ = parser.add_argument("--version", required=True)
+    _ = parser.add_argument("--expected-zip-sha256", required=True)
+    _ = parser.add_argument("--expected-member-sha256", required=True)
+    _ = parser.add_argument("--expected-pairs", type=int, required=True)
+    _ = parser.add_argument("--expected-backslash-lines", type=int, default=0)
+    _ = parser.add_argument("--expected-blank-lines", type=int, default=0)
 
-    args = parser.parse_args()
+    args = cast(ExportArguments, vars(parser.parse_args()))
     manifest = export(
-        archive_path=args.archive,
-        output_root=args.output_root,
-        year=args.year,
-        version=args.version,
-        expected_zip_sha256=args.expected_zip_sha256,
-        expected_member_sha256=args.expected_member_sha256,
-        expected_pairs=args.expected_pairs,
-        expected_backslash_lines=args.expected_backslash_lines,
-        expected_blank_lines=args.expected_blank_lines,
+        archive_path=args["archive"],
+        output_root=args["output_root"],
+        year=args["year"],
+        version=args["version"],
+        expected_zip_sha256=args["expected_zip_sha256"],
+        expected_member_sha256=args["expected_member_sha256"],
+        expected_pairs=args["expected_pairs"],
+        expected_backslash_lines=args["expected_backslash_lines"],
+        expected_blank_lines=args["expected_blank_lines"],
     )
     print(json.dumps(manifest, indent=2, sort_keys=True))
 
