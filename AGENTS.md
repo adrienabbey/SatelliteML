@@ -207,7 +207,8 @@ justification.
 ### Human Review Briefings
 
 Accompany significant proposed changes with a concise human-review briefing before detailed
-implementation material whenever practical.
+implementation material whenever practical. Use a clearly separated, boxed summary for
+documentation-only review proposals where supported by the interface.
 
 Identify:
 

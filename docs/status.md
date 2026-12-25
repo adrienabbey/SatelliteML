@@ -10,8 +10,9 @@ R0 — Research foundation: complete (R0.1 through R0.4).
 
 R1 — Verified and reproducible experimentation: in progress.
 
-Current checkpoint: R1.1 dataset-readiness assessment complete; R1.2 — Independent evaluation
-strategy is next, subject to review of the R1.1 closeout.
+Current checkpoint: R1.2 — Independent evaluation strategy. Comprehensive historical source
+ingestion and exploratory data characterization are verified; guided canonicalization
+development and joint evaluation-design review are next.
 
 The [research roadmap](roadmap.md) defines the overall progression. The active milestone
 specification is maintained in [docs/milestones/r1.md](milestones/r1.md). The completed foundation
@@ -326,30 +327,49 @@ operational-status cohorts, or publication scope. Course feedback encouraged con
 a journal submission and quiet/storm stratification; retain a concise core paper and
 place appropriate secondary detail in supporting material.
 
+## R1.2 Historical Ingestion Checkpoint — December 25, 2026
+
+R1.1 closeout is integrated into main. Historical ingestion is implemented on
+feat/r1-2-historical-ingestion through fd64c05. Adrien reported successful
+batch publication and independent verification of 29 source Parquet datasets
+containing 232,380,551 observations and 214,809,949 distinct satellite-epoch
+keys spanning actual epoch years 1959–2025.
+
+The [comprehensive historical audit](tle-historical-audit.md) records source
+provenance, formatting and parsing exceptions, quarantine accounting,
+cross-archive overlap, repeated-record comparisons and the pronounced
+December 2020 temporal shift. The original 2025 artifacts remain preserved.
+
+Adrien supports the proposed comprehensive canonicalization direction and
+intends to write the generator afresh through guided development. The
+candidate representative policy, quality indicators and revised experimental
+eligibility remain subject to appropriate joint scientific review.
+
+No new canonical collection, forecasting model results or independent
+confirmatory evaluation has been produced.
+
 ## Next Action
 
-Resume R1.2 — Independent evaluation strategy, after review and integration of the
-R1.1 verification and documentation work.
+1. Begin guided development of the comprehensive canonical generator,
+   preserving the prior implementation. Define the input/output contract,
+   provenance, representative semantics and quality indicators, then use
+   synthetic fixtures and bounded pilots before full production generation.
+2. Independently verify the new canonical collection against the pinned
+   29-source ingestion snapshot.
+3. Establish chronological multi-year development and validation partitions.
+   Consider rolling-origin validation, population and environmental strata,
+   and common-population quality comparisons.
+4. Seek joint agreement on evaluation policies and protect a genuinely unseen
+   confirmatory period before extensive model selection. The forthcoming
+   2026 archive is a candidate, not an approved or verified holdout.
 
-1. Inventory prior researcher exposure, additional orbital archive access, and candidate
-   year's coverage; plan a small pre-constellation/early-constellation/recent-year pilot
-   without inspecting a designated holdout. Record source provenance and quality criteria.
-2. Compare chronological multi-year evaluation designs; retain 2025 for historical replay
-   and exploratory development. Propose an untouched final evaluation period and potential
-   rolling-origin validation within development data, with boundary and lookback safeguards.
-3. Decide how to assess population, cadence, near-epoch quality and environmental regime
-   shifts without tuning on the final evaluation set. Define common-population comparisons,
-   weighting and reporting; reserve consequential choices for joint agreement.
-4. Document the proposed evaluation design and acquisition/approval blockers before
-   R1.3 runner implementation and large exploratory searches. No holdout is approved yet.
+Continue the DCASS abstract planning in parallel. January 15, 2027 remains
+the priority submission target, February 5 the fallback, and March 9 the
+symposium. Do not promise uncompleted modeling or independent confirmation.
 
-In parallel, agree on a bounded DCASS abstract with both researchers. The January 15, 2027
-priority abstract target is not contingent on R1 completion. February 5 is the fallback
-and March 9 the symposium. Existing historical results and verified dataset assessment
-can support an appropriately qualified abstract; do not promise uncompleted modeling.
-
-Follow the [R1 milestone specification](milestones/r1.md). Preserve historical evidence,
-distinguish exploratory from confirmatory results, and prioritize progress over infrastructure.
+Follow the [R1 milestone specification](milestones/r1.md). R1.2 remains
+in progress; preserve historical results and distinguish exploratory evidence
+from confirmatory findings.
 
 ## Verification
 
@@ -408,5 +428,6 @@ R0.4 established the research roadmap and R1 planning scope with Adrien's agreem
 scientific experiments, dataset verification, container builds, or implementation work were
 performed during that planning increment. R1.1 subsequently established the historical artifact
 availability, independent dataset checks, and bounded readiness assessment described above.
-Additional orbital acquisition/validation, holdout reservation, and remaining joint scientific
-decisions are outstanding.
+Comprehensive historical source acquisition and exploratory verification are now recorded
+in the R1.2 checkpoint. Canonical generation, holdout reservation and remaining joint
+scientific decisions are outstanding.

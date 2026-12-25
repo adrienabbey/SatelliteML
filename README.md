@@ -96,6 +96,7 @@ Backlog entries represent candidate investigations rather than approved implemen
 
 - [2025 Dataset Guide](docs/2025-datasets-guide.md)
 - [2025 TLE Dataset Audit](docs/tle-2025-audit.md)
+- [Comprehensive Historical TLE Audit](docs/tle-historical-audit.md)
 - [Analysis and Paper Planning Notes](docs/analysis-and-paper-planning-notes.md)
 - [GitHub Development Guide](docs/github-workflow.md)
 

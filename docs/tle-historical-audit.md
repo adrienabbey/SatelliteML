@@ -1,0 +1,287 @@
+# Comprehensive Historical TLE Dataset Audit
+
+## Status and scope
+
+R1.2 historical ingestion and exploratory data characterization were completed
+and verified through researcher-executed diagnostics on December 25, 2026.
+
+This record supplements, rather than replaces, the
+[2025 TLE Dataset Audit](tle-2025-audit.md). Historical datasets, forecasting
+results, and previously evaluated partitions remain unchanged.
+
+The comprehensive canonical dataset has not yet been implemented.
+Canonicalization and revised experimental eligibility policies remain
+proposals requiring appropriate joint researcher review.
+
+## Source inventory and ingestion
+
+The acquired Space-Track bulk collection comprises 29 ZIP archives:
+eight nominal 2004 parts and annual archives for 2005–2025.
+
+The source exports use v1 versions except 2014, 2017, 2019, and 2025,
+which were regenerated as v2 using the expanded historical exporter.
+Previously published versions remain preserved.
+
+| Verification item | Result |
+| --- | ---: |
+| Source candidate pairs | 232,380,555 |
+| Explicitly quarantined pairs | 4 |
+| Published source observations | 232,380,551 |
+| Verified Parquet datasets | 29 |
+| Total Parquet bytes | 30,740,770,389 |
+| Distinct satellite-epoch keys | 214,809,949 |
+| Actual epoch years represented | 1959–2025 |
+| Reported batch failures | 0 |
+
+Reproducibility references:
+
+- Repository revision: fd64c05aeae42e271a16447c12afec36592ec99b.
+- Exporter SHA-256:
+  d98541c0ce731fc53b35f25ea29fcc9da218180736c24b2738c379cf8105fddf.
+- Ingestion plan: ingestion-plan-20261225T060237998196Z.json.
+- Plan SHA-256:
+  8effe6398ce42d25c8057661439129e55f096517f2c23404e326b55dc0411496.
+- Ingestion run: 20261225T063346358970Z.
+- Six workers completed ingestion and verification in approximately 16 minutes.
+
+The local ingestion plan, run summary, source archives, export manifests,
+Parquet files and quarantine artifacts retain detailed source identities,
+hashes and accounting evidence. Restricted source data are not included
+in the repository.
+
+Reported exporter regression tests and independent artifact verification
+passed. Full-collection diagnostics reconciled source row counts, distinct
+source-pair identities, epoch-year counts, quality flags and key accounting.
+The results were executed and supplied by Adrien, not independently
+executed by the assistant.
+
+## Historical source quality
+
+Observed serialization and structural anomalies included trailing backslashes,
+additional epoch padding, blank lines inside pairs, unusual separator lines,
+unexpected line widths and inconsistent catalog IDs.
+
+Verified normalization was limited to recognized patterns, with expected
+counts enforced during export. Original source observations and normalization
+provenance remain preserved. In particular:
+
+- 778 extra epoch-padding characters were accounted for.
+- 2,283 extraneous separator lines were accounted for in 2018 and 2020.
+- 3,219 blank lines inside pairs were accounted for in 2019.
+- Four irreconcilable structural anomalies were quarantined: source pairs
+  23600 (2008), 6273415 (2017), 9748341 (2020), and 16695605 (2022).
+
+The complete collection contains 48,027 orbital parsing failures and one
+basic physical-range warning. First-reported parsing failures comprise
+47,262 BSTAR, 725 mean-motion second derivative, 39 revolution-number,
+and one argument-of-perigee failure.
+
+Of these parsing failures, 47,872 occur in actual epoch years preceding
+2004. Missing checksums and checksum mismatches vary substantially across
+source archives and must not be interpreted as equivalent quality conditions.
+
+Historical malformed exponent formats, six-digit BSTAR mantissas, missing
+fields representing zero under documented conventions, and differing
+checksum conventions warrant targeted follow-up. Intended values have not
+been established; do not silently reconstruct ambiguous fields.
+
+## Historical coverage and provenance
+
+Actual orbital epochs span 1959–2025, including 48,535,608 source
+observations preceding 2004 and 183,844,943 in 2004–2025.
+
+Epoch coverage does not establish completeness, historical operational status,
+or publication-time availability. Archive-year labels and physical file
+ordering are not verified publication chronology.
+
+The 2004–2025 period also has independently screened standard hourly OMNI2
+source coverage. Earlier orbital observations remain valuable for possible
+orbital-only and expanded historical investigations.
+
+Across actual epoch years 2004–2025, 433,744 distinct satellite-epoch keys
+occur only in archives with a different nominal year. Restricting records
+to their corresponding nominal archive would remove these keys. Retain
+cross-archive provenance and distinguish source year from epoch year.
+
+## Repeated satellite-epoch observations
+
+The grouping key is the exact parsed (norad_id, epoch_utc) combination.
+The exporter preserves TLE epoch precision using integer arithmetic:
+one fractional-day unit equals 864 microseconds, representable exactly
+by the Parquet microsecond timestamp.
+
+| Key-accounting result | Count |
+| --- | ---: |
+| Repeated satellite-epoch keys | 17,395,095 |
+| Source rows beyond one per key | 17,570,602 |
+| Repeated keys spanning multiple source files | 77,384 |
+| Repeated keys spanning different archive years | 39,234 |
+| Redundant normalized payload copies | 715 |
+| Keys with identical stored TLE lines | 710 |
+| Keys with different stored lines but identical payload | 0 |
+| Different payload, equivalent compared orbital fields | 17,030,191 |
+| Different parsed orbital fields | 364,186 |
+| Unresolved parsing among differing payload groups | 8 |
+| Mean-motion disagreement | 105,716 |
+| Different nonblank international designators | 3,785 |
+
+Normalized payload comparisons remove only verified serialization artifacts
+and omit checksum characters. Stored-line equality is not necessarily
+byte-identical source-record equality.
+
+Compared orbital fields include the six orbital elements, BSTAR,
+the two mean-motion derivatives and ephemeris type. Element set number,
+revolution number and identity metadata were not included in this equivalence
+comparison. Numerical field equivalence does not establish identical
+publication events or physical trajectories.
+
+Approximately 85.04% of excess observations occur in epoch years 2021–2025.
+
+### Temporal change and fixed-cohort analysis
+
+A retrospective fixed cohort of 11,662 catalog IDs was defined by at least
+one observation in every calendar month of 2017–2025. This is a descriptive
+diagnostic cohort, not an approved training population.
+
+| Epoch year | All repeated keys (%) | Fixed-cohort repeated keys (%) |
+| --- | ---: | ---: |
+| 2017 | 2.866 | 2.346 |
+| 2018 | 2.706 | 2.269 |
+| 2019 | 2.357 | 2.084 |
+| 2020 | 4.832 | 4.123 |
+| 2021 | 19.428 | 16.970 |
+| 2022 | 21.742 | 17.832 |
+| 2023 | 19.661 | 17.324 |
+| 2024 | 22.955 | 19.745 |
+| 2025 | 17.715 | 15.937 |
+
+The denominator is distinct satellite-epoch keys in each population.
+Between November and December 2020, repeated-key prevalence increased
+from 3.408% to 19.105% across all IDs and from 2.913% to 17.059%
+within the fixed cohort.
+
+Population growth alone appears insufficient to explain this pattern.
+Changes in observation cadence, catalog processing, publication or archival
+practices, and population characteristics remain possible explanations.
+
+The observed transition is in epoch time, not a verified provider
+infrastructure change date. The analysis is descriptive, not a formal
+change-point test.
+
+| Period | Repeated keys | Differences limited to element set/revolution fields |
+| --- | ---: | ---: |
+| 2017–2020 | 1,162,158 | 334,231 (28.76%) |
+| 2021–2025 | 14,912,451 | 12,606,877 (84.54%) |
+
+These comparisons use exact normalized payload content outside the specified
+fields. No repeated key in 2017–2025 differed exclusively in the revolution
+number field.
+
+These findings motivate canonicalization and dependence-aware evaluation,
+not conclusions about the cause of the changes.
+
+## External research and outstanding source investigations
+
+A supplementary literature investigation identified independently documented
+historical TLE formatting anomalies, missing checksums, same-epoch
+revisions, and limitations of element-set numbering.
+
+Relevant references and investigation leads:
+
+- [Space-Track documentation](https://www.space-track.org/documentation)
+- [GP History schema](https://www.space-track.org/basicspacedata/modeldef/class/gp_history/format/html)
+- [CelesTrak TLE format FAQ](https://celestrak.org/columns/v04n03/)
+- [Kelso, TLE checksum controversy](https://celestrak.org/NORAD/documentation/checksum.php)
+- [Vallado et al., Revisiting Spacetrack Report 3](https://celestrak.org/publications/AIAA/2006-6753/)
+- [lintle independent validator](https://pypi.org/project/lintle/0.4.0/)
+- [Python SGP4 implementation](https://github.com/brandon-rhodes/python-sgp4)
+- [ISSFD 2024 same-epoch revision methodology](https://issfd.org/ISSFD_2024/ISSFD2024_20-37.pdf)
+- [Historical spacetrack client changelog](https://spacetrack.readthedocs.io/en/0.16.0/changelog.html)
+- [CelesTrak modern GP formats](https://celestrak.org/NORAD/documentation/gp-data-formats.php)
+- [Parker et al., data-driven satellite drag modeling](https://doi.org/10.1029/2025SW004729)
+
+The literature investigation also identified potential associations with
+provider modernization, expanded surveillance capabilities and constellation
+growth. Causation remains unverified. References require independent
+researcher verification before manuscript inclusion.
+
+Space-Track structured GP-history formats and CREATION_DATE metadata may
+permit improved investigation of publication chronology and ambiguous
+numerical fields. No suitable comprehensive structured historical bulk
+archive was established. Adrien reported submitting a provider inquiry
+on December 24 regarding availability, acquisition methods and research
+publication permissions. Response pending; this is non-blocking.
+
+Future investigations include independent lintle validation, targeted
+structured GP-history comparisons, Python/C++ SGP4 interpretation of
+malformed fields, field-level parsing validity, historical checksum
+conventions, and the source mechanism behind same-epoch and near-epoch
+changes.
+
+BSTAR is a fitted model-dependent parameter, not a direct physical
+measurement of atmospheric drag. Negative or unusually large BSTAR values
+are not automatically errors.
+
+## Proposed comprehensive canonicalization
+
+Adrien supports a new, separately versioned derived collection spanning
+all represented epoch years, with one provisional representative per
+exact satellite-epoch key. The expected inventory is 214,809,949 rows
+before experiment-specific eligibility filtering.
+
+Proposed deterministic representative priority:
+
+1. Successfully parsed orbital fields.
+2. Passing basic orbital range checks.
+3. Valid checksums, followed by missing checksums without mismatch,
+   then mismatched checksums.
+4. Stable source dataset identity and source-pair number.
+
+These priorities do not establish publication chronology or orbital accuracy.
+Representatives of conflicting or unresolved observations remain provisional.
+
+Retain source identity, multiplicity, archive coverage, distinct orbital
+variants, mean-motion spread, designator disagreement and relevant quality
+indicators. Preserve source records and original dataset versions; source
+pair numbers are unique only within their source dataset.
+
+Keep near-coincident distinct epochs separate until a revised policy has
+been evaluated. Treat scientific eligibility and quality filtering as
+separate experiment policies, with coverage, target matching and selection
+bias evaluated explicitly.
+
+Actual publication availability remains unknown. The canonical inventory
+is not evidence of prospective information availability.
+
+Proposed evaluation direction: retain the full historical orbital
+population, initially investigate broad 2004–2025 development coverage
+alongside selected focal years, and consider the forthcoming 2026 annual
+archive as a separately reserved confirmatory candidate. Prevent incoming
+archive records for earlier epochs from silently entering the frozen
+development snapshot.
+
+No confirmatory holdout, final partition dates, revised eligibility
+policy or canonical representative accuracy claim has been jointly approved.
+
+## Next implementation increment
+
+Adrien intends to implement the comprehensive canonical generator afresh
+through guided development, including understanding and deliberately
+reimplementing or reusing relevant project-local supporting imports.
+Preserve the historical implementation and artifacts.
+
+Begin with the data contract, explicit source inventory, representative
+selection semantics, quality indicators and synthetic fixtures. Then
+implement incremental execution, versioned publication and independent
+verification.
+
+Supporting tests and routine verification tooling may remain copy/paste
+appropriate under [AI usage](ai-usage.md). The central scientific
+implementation should be researcher-led.
+
+The reported comprehensive ingestion and exploratory diagnostics are
+complete. Persistent replay utilities for the ad hoc diagnostics,
+canonical generation and independent canonical verification remain
+outstanding. No new forecasting model results were produced.
+
+R1.2 remains in progress.

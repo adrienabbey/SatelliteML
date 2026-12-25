@@ -317,6 +317,19 @@ tracking-practice comparisons. Consider prior exposure and reserve genuinely uns
 data before extensive model selection. Data characterization and evaluation-period protection
 remain R1.2 work; historical 2025 results remain exploratory/historical.
 
+#### Comprehensive orbital ingestion (December 25, 2026)
+
+All 29 acquired annual/multipart source archives have been exported and
+verified, comprising 232,380,551 observations spanning epoch years
+1959–2025. See the [comprehensive historical audit](tle-historical-audit.md).
+
+Prefer a separately versioned comprehensive canonical inventory derived
+from these verified source artifacts, preserving earlier 2025 datasets.
+Archive year remains provenance rather than a substitute for observation
+epoch or publication availability. Canonicalization, experiment-specific
+quality eligibility and chronological holdout policies remain separate
+decisions requiring appropriate review.
+
 #### Environmental product choices
 
 Retain annual standard hourly OMNI2 files as the primary source; their independent fingerprints
