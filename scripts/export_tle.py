@@ -413,12 +413,22 @@ def matches_quarantine_pattern(first: bytes, second: bytes) -> bool:
 
 def select_tle_member(archive: ZipFile, year: int) -> ZipInfo:
     """Select an unambiguous TLE member from a supported archive layout."""
-    basename = f"tle{year}.txt"
+    archive_filename = archive.filename
+    filename = Path(archive_filename).name if archive_filename is not None else ""
+    multipart = re.fullmatch(r"tle2004_[0-9]+of[0-9]+\.txt\.zip", filename) is not None
 
-    supported_names = {
-        basename,
-        f"data/exports/{basename}",
-    }
+    if multipart:
+        if (
+            year != 2004
+            or re.fullmatch(r"tle2004_[1-8]of8\.txt\.zip", filename) is None
+        ):
+            raise ValueError("Unsupported multipart archive identity")
+
+        basename = filename.removesuffix(".zip")
+        supported_names = {basename}
+    else:
+        basename = f"tle{year}.txt"
+        supported_names = {basename, f"data/exports/{basename}"}
 
     entries = archive.infolist()
 
@@ -434,7 +444,7 @@ def select_tle_member(archive: ZipFile, year: int) -> ZipInfo:
 
     allowed_metadata: set[str] = (
         {"__MACOSX/", f"__MACOSX/._{basename}"}
-        if member.filename == basename
+        if not multipart and member.filename == basename
         else set()
     )
 

@@ -604,3 +604,126 @@ def test_cli_accepts_quarantine_pair(
     assert output["source_pair_count"] == 2
     assert output["row_count"] == 1
     assert output["quarantined_pair_count"] == 1
+
+
+@pytest.mark.parametrize("part", range(1, 9))
+def test_select_2004_multipart_member(
+    tmp_path: Path,
+    part: int,
+) -> None:
+    basename = f"tle2004_{part}of8.txt"
+    path = tmp_path / f"{basename}.zip"
+
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(basename, b"fixture")
+
+    with zipfile.ZipFile(path) as archive:
+        member = tle.select_tle_member(archive, 2004)
+
+    assert member.filename == basename
+
+
+@pytest.mark.parametrize(
+    "filename, year, members",
+    [
+        (
+            "tle2004_3of8.txt.zip",
+            2004,
+            ["tle2004_4of8.txt"],
+        ),
+        (
+            "tle2004_3of8.txt.zip",
+            2004,
+            ["tle2004.txt"],
+        ),
+        (
+            "tle2004_3of8.txt.zip",
+            2004,
+            ["data/exports/tle2004_3of8.txt"],
+        ),
+        (
+            "tle2004_3of8.txt.zip",
+            2004,
+            ["tle2004_3of8.txt", "tle2004_4of8.txt"],
+        ),
+        (
+            "tle2004_3of8.txt.zip",
+            2005,
+            ["tle2005.txt"],
+        ),
+        (
+            "tle2004_9of8.txt.zip",
+            2004,
+            ["tle2004_9of8.txt"],
+        ),
+        (
+            "tle2004_3of7.txt.zip",
+            2004,
+            ["tle2004_3of7.txt"],
+        ),
+        (
+            "fixture.zip",
+            2004,
+            ["tle2004_3of8.txt"],
+        ),
+    ],
+)
+def test_reject_unexpected_multipart_identity(
+    tmp_path: Path,
+    filename: str,
+    year: int,
+    members: list[str],
+) -> None:
+    path = tmp_path / filename
+
+    with zipfile.ZipFile(path, "w") as archive:
+        for member in members:
+            archive.writestr(member, b"fixture")
+
+    with zipfile.ZipFile(path) as archive, pytest.raises(ValueError):
+        _ = tle.select_tle_member(archive, year)
+
+
+def test_export_2004_part_preserves_provenance(
+    tmp_path: Path,
+) -> None:
+    # Synthetic observation with an epoch preceding its archive year.
+    first = checksum(LINE1[:18] + "03001.00717115" + LINE1[32:])
+
+    member = "tle2004_6of8.txt"
+    archive_path = tmp_path / f"{member}.zip"
+    raw = (first + "\\\n" + LINE2 + "\n").encode("ascii")
+
+    with zipfile.ZipFile(
+        archive_path,
+        "w",
+        zipfile.ZIP_DEFLATED,
+    ) as archive:
+        archive.writestr(member, raw)
+
+    output_root = tmp_path / "output"
+    version = "space_track_tle_2004_part06_test"
+
+    result = tle.export(
+        archive_path=archive_path,
+        output_root=output_root,
+        year=2004,
+        version=version,
+        expected_zip_sha256=hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+        expected_member_sha256=hashlib.sha256(raw).hexdigest(),
+        expected_pairs=1,
+        expected_backslash_lines=1,
+    )
+
+    assert result["source_archive"] == archive_path.name
+    assert result["source_member"] == member
+    assert result["archive_year"] == 2004
+    assert result["epoch_year_counts"] == {"2003": 1}
+    assert result["row_count"] == 1
+
+    rows = pq.read_table(output_root / version / "observations.parquet").to_pylist()
+
+    assert rows[0]["archive_year"] == 2004
+    assert rows[0]["epoch_utc"].year == 2003
+    assert rows[0]["source_pair_no"] == 1
+    assert rows[0]["line1"] == first + "\\"
