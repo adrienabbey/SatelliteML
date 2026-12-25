@@ -73,6 +73,8 @@ class ExportManifest(TypedDict):
     physical_line_count: int
     skipped_blank_lines: int
     normalized_backslash_lines: int
+    normalized_epoch_space_lines: int
+    skipped_separator_lines: int
     unique_norad_ids: int
     earliest_epoch_utc: str
     latest_epoch_utc: str
@@ -107,6 +109,8 @@ BATCH_SIZE = 50_000
 
 NORMALIZED_LINE1_BACKSLASH = 1
 NORMALIZED_INNER_BLANK = 2
+NORMALIZED_EPOCH_SPACE = 4
+NORMALIZED_INNER_SEPARATOR = 8
 
 NUMERIC_FIELDS = (
     "mean_motion_dot_half_rev_day2",
@@ -290,6 +294,8 @@ def parse_pair(
     source_line1_no: int | None = None,
     source_line2_no: int | None = None,
     allow_line1_backslash: bool = False,
+    allow_epoch_space: bool = False,
+    has_inner_separator: bool = False,
 ) -> TleRow:
     try:
         a = first.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
@@ -303,6 +309,36 @@ def parse_pair(
     raw_a = a
     normalization_flags = 0
 
+    # The observed separator consists of a CR before the line-1 backslash
+    # followed by a separate backslash-only physical line. Export verifies
+    # the latter before passing this flag.
+    if has_inner_separator:
+        if (
+            not allow_line1_backslash
+            or not first.endswith(b"\r\\\n")
+            or len(b) not in (68, 69)
+            or len(a) != len(b) + 2
+        ):
+            raise ValueError(f"Invalid inner separator pattern at pair {pair_no}")
+        a = a[:-2] + "\\"
+        normalization_flags |= NORMALIZED_INNER_SEPARATOR
+
+    # Recognize only the observed single padding character at column 19,
+    # with an otherwise fixed-width epoch and a trailing backslash.
+    if (
+        allow_epoch_space
+        and allow_line1_backslash
+        and not has_inner_separator
+        and a.endswith("\\")
+        and not a.endswith("\\\\")
+        and len(b) in (68, 69)
+        and len(a) == len(b) + 2
+        and a[18:19] == " "
+        and re.fullmatch(r"[0-9]{5}\.[0-9]{8}", a[19:33]) is not None
+    ):
+        a = a[:18] + a[19:]
+        normalization_flags |= NORMALIZED_EPOCH_SPACE
+
     if (
         allow_line1_backslash
         and a.endswith("\\")
@@ -313,7 +349,8 @@ def parse_pair(
         normalization_flags |= NORMALIZED_LINE1_BACKSLASH
 
     if (
-        source_line1_no is not None
+        not has_inner_separator
+        and source_line1_no is not None
         and source_line2_no is not None
         and source_line2_no > source_line1_no + 1
     ):
@@ -474,6 +511,8 @@ def export(
     expected_pairs: int,
     expected_backslash_lines: int = 0,
     expected_blank_lines: int = 0,
+    expected_epoch_space_lines: int = 0,
+    expected_separator_lines: int = 0,
     quarantine_pair_no: int | None = None,
 ) -> ExportManifest:
     if not 1957 <= year <= 2056:
@@ -496,6 +535,15 @@ def export(
 
     if expected_blank_lines < 0:
         raise ValueError("Expected blank line count must be nonnegative")
+
+    if not 0 <= expected_epoch_space_lines <= expected_backslash_lines:
+        raise ValueError("Expected epoch-space count out of range")
+
+    if not 0 <= expected_separator_lines <= expected_backslash_lines:
+        raise ValueError("Expected separator count out of range")
+
+    if expected_epoch_space_lines + expected_separator_lines > expected_backslash_lines:
+        raise ValueError("Combined normalization counts exceed expected backslashes")
 
     if quarantine_pair_no is not None and not 1 <= quarantine_pair_no <= expected_pairs:
         raise ValueError("Quarantine pair number out of range")
@@ -531,6 +579,8 @@ def export(
         physical_line_count = 0
         skipped_blank_lines = 0
         normalized_backslash_lines = 0
+        normalized_epoch_space_lines = 0
+        skipped_separator_lines = 0
         byte_count = 0
         missing_checksums = 0
         mismatched_checksums = 0
@@ -581,6 +631,24 @@ def export(
 
                     second = stream.readline(MAX_LINE_BYTES + 1)
 
+                has_inner_separator = False
+                if second == b"\\\n":
+                    if (
+                        not first.startswith(b"1 ")
+                        or not first.endswith(b"\r\\\n")
+                        or physical_line_count != first_no
+                        or skipped_separator_lines >= expected_separator_lines
+                    ):
+                        raise ValueError(
+                            f"Unexpected inner separator near pair {source_pair_count + 1}"
+                        )
+                    has_inner_separator = True
+                    skipped_separator_lines += 1
+                    physical_line_count += 1
+                    member_digest.update(second)
+                    byte_count += len(second)
+                    second = stream.readline(MAX_LINE_BYTES + 1)
+
                 if not second or len(second) > MAX_LINE_BYTES:
                     raise ValueError(
                         f"Orphaned/oversized TLE near pair {source_pair_count + 1}"
@@ -625,6 +693,8 @@ def export(
                     source_line1_no=first_no,
                     source_line2_no=physical_line_count,
                     allow_line1_backslash=expected_backslash_lines > 0,
+                    allow_epoch_space=expected_epoch_space_lines > 0,
+                    has_inner_separator=has_inner_separator,
                 )
 
                 row_count += 1
@@ -635,6 +705,12 @@ def export(
 
                 if normalized_backslash_lines > expected_backslash_lines:
                     raise ValueError("More line-1 backslashes than expected")
+
+                normalized_epoch_space_lines += int(
+                    bool(row["normalization_flags"] & NORMALIZED_EPOCH_SPACE)
+                )
+                if normalized_epoch_space_lines > expected_epoch_space_lines:
+                    raise ValueError("More epoch-space lines than expected")
 
                 flags = row["checksum_flags"]
                 missing_checksums += int(bool(flags & 1)) + int(bool(flags & 2))
@@ -697,7 +773,15 @@ def export(
         if normalized_backslash_lines != expected_backslash_lines:
             raise ValueError("Line-1 backslash count mismatch")
 
-        if physical_line_count != 2 * source_pair_count + skipped_blank_lines:
+        if normalized_epoch_space_lines != expected_epoch_space_lines:
+            raise ValueError("Epoch-space line count mismatch")
+
+        if skipped_separator_lines != expected_separator_lines:
+            raise ValueError("Separator line count mismatch")
+
+        if physical_line_count != (
+            2 * source_pair_count + skipped_blank_lines + skipped_separator_lines
+        ):
             raise ValueError("Physical line count mismatch")
 
         if min_epoch is None or max_epoch is None:
@@ -706,7 +790,7 @@ def export(
         if file_signature(archive_path) != before:
             raise ValueError("ZIP source changed during conversion")
 
-        if pq.read_metadata(parquet_path).num_rows != row_count:
+        if pq.read_metadata(parquet_path).num_rows != row_count:  # pyright: ignore[reportUnknownMemberType]
             raise ValueError("Parquet row count mismatch")
 
         quarantine_file: str | None = None
@@ -744,6 +828,8 @@ def export(
             "physical_line_count": physical_line_count,
             "skipped_blank_lines": skipped_blank_lines,
             "normalized_backslash_lines": normalized_backslash_lines,
+            "normalized_epoch_space_lines": normalized_epoch_space_lines,
+            "skipped_separator_lines": skipped_separator_lines,
             "unique_norad_ids": len(satellite_ids),
             "earliest_epoch_utc": min_epoch.isoformat(),
             "latest_epoch_utc": max_epoch.isoformat(),
@@ -794,6 +880,8 @@ class ExportArguments(TypedDict):
     expected_pairs: int
     expected_backslash_lines: int
     expected_blank_lines: int
+    expected_epoch_space_lines: int
+    expected_separator_lines: int
     quarantine_pair_no: int | None
 
 
@@ -811,6 +899,8 @@ def main() -> None:
     _ = parser.add_argument("--expected-pairs", type=int, required=True)
     _ = parser.add_argument("--expected-backslash-lines", type=int, default=0)
     _ = parser.add_argument("--expected-blank-lines", type=int, default=0)
+    _ = parser.add_argument("--expected-epoch-space-lines", type=int, default=0)
+    _ = parser.add_argument("--expected-separator-lines", type=int, default=0)
     _ = parser.add_argument("--quarantine-pair-no", type=int, default=None)
 
     args = cast(ExportArguments, cast(object, vars(parser.parse_args())))
@@ -825,6 +915,8 @@ def main() -> None:
         expected_pairs=args["expected_pairs"],
         expected_backslash_lines=args["expected_backslash_lines"],
         expected_blank_lines=args["expected_blank_lines"],
+        expected_epoch_space_lines=args["expected_epoch_space_lines"],
+        expected_separator_lines=args["expected_separator_lines"],
         quarantine_pair_no=args["quarantine_pair_no"],
     )
 

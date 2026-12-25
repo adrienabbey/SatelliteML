@@ -68,9 +68,9 @@ def test_sample_fields_and_epoch():
     assert row["source_line2_no"] is None
     assert row["normalization_flags"] == 0
     assert row["available_at_utc"] is None
-    assert row["eccentricity"] == pytest.approx(0.0004642)
-    assert row["mean_motion_rev_day"] == pytest.approx(16.37188990)
-    assert row["bstar"] == pytest.approx(0.000776)
+    assert row["eccentricity"] == pytest.approx(0.0004642)  # pyright: ignore[reportUnknownMemberType]
+    assert row["mean_motion_rev_day"] == pytest.approx(16.37188990)  # pyright: ignore[reportUnknownMemberType]
+    assert row["bstar"] == pytest.approx(0.000776)  # pyright: ignore[reportUnknownMemberType]
     assert row["orbital_parse_ok"]
     assert row["orbital_physical_ok"]
     assert row["checksum_flags"] == 0
@@ -149,7 +149,7 @@ def test_export_preserves_duplicates_and_manifest(tmp_path: Path) -> None:
         json.loads((dest / "manifest.json").read_text()),
     )
     assert manifest == result
-    assert pq.read_metadata(dest / "observations.parquet").num_rows == 4
+    assert pq.read_metadata(dest / "observations.parquet").num_rows == 4  # pyright: ignore[reportUnknownMemberType]
 
     with pytest.raises(FileExistsError, match="overwrite"):
         _ = tle.export(**params)
@@ -204,7 +204,7 @@ def test_orphan_line_refuses_publication(tmp_path: Path) -> None:
 
 
 def test_negative_scientific_notation():
-    assert tle.parse_exponent("-12345-4", "BSTAR") == pytest.approx(-0.000012345)
+    assert tle.parse_exponent("-12345-4", "BSTAR") == pytest.approx(-0.000012345)  # pyright: ignore[reportUnknownMemberType]
 
 
 def test_reject_wrong_line_numbers():
@@ -336,7 +336,7 @@ def test_historical_normalization_and_provenance(tmp_path: Path) -> None:
     assert result["valid_checksum_lines"] == 4
 
     dest = params["output_root"] / params["version"]
-    rows = pq.read_table(dest / "observations.parquet").to_pylist()
+    rows = pq.read_table(dest / "observations.parquet").to_pylist()  # pyright: ignore[reportUnknownMemberType]
 
     assert [row["normalization_flags"] for row in rows] == [1, 3, 0]
 
@@ -444,7 +444,7 @@ def test_quarantine_preserves_source_accounting(tmp_path: Path) -> None:
     assert result["mismatched_checksum_lines"] == 0
 
     dest = params["output_root"] / params["version"]
-    rows = pq.read_table(dest / "observations.parquet").to_pylist()
+    rows = pq.read_table(dest / "observations.parquet").to_pylist()  # pyright: ignore[reportUnknownMemberType]
 
     assert [row["source_pair_no"] for row in rows] == [1, 3]
 
@@ -721,9 +721,209 @@ def test_export_2004_part_preserves_provenance(
     assert result["epoch_year_counts"] == {"2003": 1}
     assert result["row_count"] == 1
 
-    rows = pq.read_table(output_root / version / "observations.parquet").to_pylist()
+    rows = pq.read_table(output_root / version / "observations.parquet").to_pylist()  # pyright: ignore[reportUnknownMemberType]
 
     assert rows[0]["archive_year"] == 2004
-    assert rows[0]["epoch_utc"].year == 2003
+    assert rows[0]["epoch_utc"].year == 2003  # pyright: ignore[reportAny]
     assert rows[0]["source_pair_no"] == 1
     assert rows[0]["line1"] == first + "\\"
+
+
+@pytest.mark.parametrize("with_checksums", [True, False])
+def test_export_epoch_space(tmp_path: Path, with_checksums: bool) -> None:
+    first = LINE1 if with_checksums else LINE1[:-1]
+    second = LINE2 if with_checksums else LINE2[:-1]
+    padded = first[:18] + " " + first[18:] + "\\"
+    _, params = fixture_zip(tmp_path, [(padded, second)])
+
+    manifest = tle.export(
+        **params,
+        expected_backslash_lines=1,
+        expected_epoch_space_lines=1,
+    )
+
+    rows = pq.read_table(  # pyright: ignore[reportUnknownMemberType]
+        params["output_root"] / params["version"] / "observations.parquet"
+    ).to_pylist()
+    canonical = tle.parse_pair(first.encode(), second.encode(), 1)
+
+    assert manifest["normalized_epoch_space_lines"] == 1
+    assert manifest["skipped_separator_lines"] == 0
+    assert manifest["physical_line_count"] == 2
+    assert rows[0]["line1"] == padded
+    assert rows[0]["normalization_flags"] == 5
+    assert rows[0]["epoch_utc"] == canonical["epoch_utc"]
+    assert rows[0]["checksum_flags"] == canonical["checksum_flags"]
+    assert rows[0]["orbital_parse_ok"]
+    assert rows[0]["orbital_physical_ok"]
+    for field in tle.NUMERIC_FIELDS:
+        assert rows[0][field] == dict(canonical)[field]
+
+
+@pytest.mark.parametrize("checksum_flags", [0, 3, 4])
+def test_export_inner_separator(tmp_path: Path, checksum_flags: int) -> None:
+    first, second = LINE1, LINE2
+    if checksum_flags == 3:
+        first, second = first[:-1], second[:-1]
+    elif checksum_flags == 4:
+        first = first[:-1] + str((int(first[-1]) + 1) % 10)
+
+    raw_first = first + "\r\\"
+    _, params = fixture_zip(
+        tmp_path,
+        [(raw_first + "\n\\", second)],
+    )
+
+    manifest = tle.export(
+        **params,
+        expected_backslash_lines=1,
+        expected_separator_lines=1,
+    )
+
+    rows = pq.read_table(  # pyright: ignore[reportUnknownMemberType]
+        params["output_root"] / params["version"] / "observations.parquet"
+    ).to_pylist()
+    canonical = tle.parse_pair(first.encode(), second.encode(), 1)
+
+    assert manifest["skipped_separator_lines"] == 1
+    assert manifest["skipped_blank_lines"] == 0
+    assert manifest["normalized_backslash_lines"] == 1
+    assert manifest["physical_line_count"] == 3
+    assert manifest["source_member_sha256"] == params["expected_member_sha256"]
+    assert rows[0]["source_line1_no"] == 1
+    assert rows[0]["source_line2_no"] == 3
+    assert rows[0]["line1"] == raw_first
+    assert rows[0]["normalization_flags"] == 9
+    assert rows[0]["epoch_utc"] == canonical["epoch_utc"]
+    assert rows[0]["checksum_flags"] == checksum_flags
+    assert rows[0]["orbital_parse_ok"]
+    assert rows[0]["orbital_physical_ok"]
+    for field in tle.NUMERIC_FIELDS:
+        assert rows[0][field] == dict(canonical)[field]
+
+
+@pytest.mark.parametrize("kind", ["epoch_space", "separator"])
+@pytest.mark.parametrize("expected", [0, 2])
+def test_reject_new_normalization_count_mismatch(
+    tmp_path: Path,
+    kind: str,
+    expected: int,
+) -> None:
+    first = (
+        LINE1[:18] + " " + LINE1[18:] + "\\"
+        if kind == "epoch_space"
+        else LINE1 + "\r\\\n\\"
+    )
+
+    _, params = fixture_zip(
+        tmp_path,
+        [(first, LINE2), (LINE1 + "\\", LINE2)],
+    )
+
+    with pytest.raises(ValueError):
+        _ = tle.export(
+            **params,
+            expected_backslash_lines=2,
+            expected_epoch_space_lines=expected if kind == "epoch_space" else 0,
+            expected_separator_lines=expected if kind == "separator" else 0,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        LINE1 + "\\\n\\",
+        LINE1 + "\r\\\n\\\n\\",
+        LINE1 + "\r\\\n\n\\",
+        LINE1 + "\r\\",
+    ],
+)
+def test_reject_unexpected_separator_pattern(tmp_path: Path, first: str) -> None:
+    _, params = fixture_zip(tmp_path, [(first, LINE2)])
+
+    with pytest.raises(ValueError):
+        _ = tle.export(
+            **params,
+            expected_backslash_lines=1,
+            expected_blank_lines=int("\n\n" in first),
+            expected_separator_lines=1,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        (LINE1[:18] + " " + LINE1[18:], LINE2),
+        (LINE1[:19] + " " + LINE1[19:] + "\\", LINE2),
+        (LINE1[:18] + " " + LINE1[18:] + "\\", LINE2[:-1]),
+    ],
+)
+def test_reject_unexpected_epoch_padding(
+    tmp_path: Path,
+    first: str,
+    second: str,
+) -> None:
+    _, params = fixture_zip(tmp_path, [(first, second)])
+
+    with pytest.raises(ValueError):
+        _ = tle.export(
+            **params,
+            expected_backslash_lines=1,
+            expected_epoch_space_lines=1,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_cli_accepts_new_normalization_counts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [
+            (LINE1[:18] + " " + LINE1[18:] + "\\", LINE2),
+            (LINE1 + "\r\\\n\\", LINE2),
+        ],
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "export_tle.py",
+            "--archive",
+            str(params["archive_path"]),
+            "--output-root",
+            str(params["output_root"]),
+            "--year",
+            str(params["year"]),
+            "--version",
+            str(params["version"]),
+            "--expected-zip-sha256",
+            params["expected_zip_sha256"],
+            "--expected-member-sha256",
+            params["expected_member_sha256"],
+            "--expected-pairs",
+            "2",
+            "--expected-backslash-lines",
+            "2",
+            "--expected-epoch-space-lines",
+            "1",
+            "--expected-separator-lines",
+            "1",
+        ],
+    )
+
+    tle.main()
+
+    manifest = cast(tle.ExportManifest, json.loads(capsys.readouterr().out))
+    assert manifest["row_count"] == 2
+    assert manifest["normalized_epoch_space_lines"] == 1
+    assert manifest["skipped_separator_lines"] == 1
+    assert manifest["physical_line_count"] == 5
