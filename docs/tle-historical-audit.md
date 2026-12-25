@@ -80,10 +80,56 @@ Of these parsing failures, 47,872 occur in actual epoch years preceding
 2004. Missing checksums and checksum mismatches vary substantially across
 source archives and must not be interpreted as equivalent quality conditions.
 
-Historical malformed exponent formats, six-digit BSTAR mantissas, missing
-fields representing zero under documented conventions, and differing
-checksum conventions warrant targeted follow-up. Intended values have not
-been established; do not silently reconstruct ambiguous fields.
+### Orbital field parsing
+
+The initial investigation of the 2014, 2017 and 2019 archives identified
+nine BSTAR parsing failures, all exhibiting a six-digit numerical
+mantissa where a sign and five mantissa digits were expected.
+
+Supplementary inspection of the Python SGP4 parser suggested that
+these malformed fields may be interpreted with a different decimal
+placement from an alternative six-digit fractional interpretation.
+The candidate interpretations differ by a factor of ten. Neither
+interpretation establishes the intended numerical value. Comparison
+with the C++ implementation and matching structured GP-history records
+remains outstanding.
+
+The subsequent comprehensive ingestion identified substantially more
+historical parsing failures, including malformed exponent fields in
+earlier archives. These represent additional patterns and must not
+automatically receive the same proposed correction.
+
+CelesTrak's documented conventions permit entirely blank BSTAR and
+mean-motion second derivative fields to represent zero. The current
+strict exporter does not accommodate this convention.
+
+The exporter currently nullifies the parsed orbital fields when
+orbital parsing fails. Consequently, failure to parse one field can
+prevent access to other otherwise usable fields, including potentially
+valid mean motion. Field-level parsing validity warrants investigation.
+
+Intended values have not been established for ambiguous records.
+Do not silently reconstruct them or treat all unusual BSTAR values
+as genuine errors.
+
+### Historical checksum conventions
+
+The supplementary source investigation reported that Space-Track
+acknowledges historical distribution of element sets without checksums.
+Missing checksums therefore cannot automatically be equated with
+corrupted orbital content.
+
+The independently inspected 2019 archive contains 1,414 first-line
+checksum mismatches accompanied by valid second-line checksums.
+
+Historical differences between NASA and NORAD checksum conventions,
+particularly the treatment of positive signs, provide a candidate
+explanation for some mismatches. This explanation has not been
+verified against the affected records.
+
+Preserve checksum status and original content. Independent validation
+with lintle and systematic comparison of historical checksum conventions
+remain proposed follow-up investigations.
 
 ## Historical coverage and provenance
 
@@ -93,6 +139,17 @@ observations preceding 2004 and 183,844,943 in 2004–2025.
 Epoch coverage does not establish completeness, historical operational status,
 or publication-time availability. Archive-year labels and physical file
 ordering are not verified publication chronology.
+
+Initial ZIP member inspection reported modification timestamps of
+December 6, 2018 for the nominal 2014 and 2017 archive members, and
+June 17, 2025 for the nominal 2019 archive member. These observations
+motivate investigation of archive-generation and revision history,
+but do not establish when the archives were created, when individual
+TLEs were published, or whether historical orbital estimates were revised.
+
+Archive and observation provenance should remain distinct from verified
+publication chronology. Preserve original ZIP member metadata where
+available without interpreting it as information availability.
 
 The 2004–2025 period also has independently screened standard hourly OMNI2
 source coverage. Earlier orbital observations remain valuable for possible
@@ -195,10 +252,20 @@ Relevant references and investigation leads:
 - [Vallado et al., Revisiting Spacetrack Report 3](https://celestrak.org/publications/AIAA/2006-6753/)
 - [lintle independent validator](https://pypi.org/project/lintle/0.4.0/)
 - [Python SGP4 implementation](https://github.com/brandon-rhodes/python-sgp4)
+- [Python SGP4 TLE parser](https://github.com/brandon-rhodes/python-sgp4/blob/master/sgp4/io.py)
 - [ISSFD 2024 same-epoch revision methodology](https://issfd.org/ISSFD_2024/ISSFD2024_20-37.pdf)
 - [Historical spacetrack client changelog](https://spacetrack.readthedocs.io/en/0.16.0/changelog.html)
 - [CelesTrak modern GP formats](https://celestrak.org/NORAD/documentation/gp-data-formats.php)
 - [Parker et al., data-driven satellite drag modeling](https://doi.org/10.1029/2025SW004729)
+- [Lidtke et al., TLE filtering investigation](https://doi.org/10.1016/j.asr.2018.10.018)
+- [Picone et al., thermospheric density from spacecraft orbits](https://doi.org/10.1029/2004JA010585)
+- [Abay et al., Two-Line Element Estimation Using Machine Learning](https://arxiv.org/abs/1902.04189)
+- [TudatPy Space-Track documentation](https://py.api.tudat.space/en/stable/data/spacetrack.html)
+- [CelesTrak historical GP archives](https://celestrak.org/NORAD/archives/request.php?FORMAT=xml)
+- [CelesTrak historical SupGP archives](https://celestrak.org/NORAD/archives/sup-request.php)
+- [USSF Space Fence announcement](https://www.spaceforce.mil/News/Article-Display/Article/2129325/ussf-announces-initial-operational-capability-and-operational-acceptance-of-spa/)
+- [NASA identification and tracking systems](https://www.nasa.gov/smallsat-institute/sst-soa/identification-and-tracking-systems/)
+- [ESA Space Environment Report 2026](https://www.esa.int/articles/esa-space-environment-report-2026)
 
 The literature investigation also identified potential associations with
 provider modernization, expanded surveillance capabilities and constellation
@@ -211,6 +278,26 @@ numerical fields. No suitable comprehensive structured historical bulk
 archive was established. Adrien reported submitting a provider inquiry
 on December 24 regarding availability, acquisition methods and research
 publication permissions. Response pending; this is non-blocking.
+
+Structured GP data may support improved field-level validation and
+availability-aware forecasting. The proposed canonical schema should
+accommodate nullable publication timestamps and source acquisition
+formats while distinguishing independently acquired structured records
+from locally converted TLE representations.
+
+Investigate whether historical structured records preserve upstream
+numerical precision or were reconstructed from existing TLE values.
+Structured representations must not be assumed to correct historical
+orbital estimation errors or underlying source corruption.
+
+CREATION_DATE and GP_ID may help investigate distinct publication
+events and revisions, subject to metadata reliability and authorized
+provider access. Publication ordering must not be inferred solely
+from element set numbers, archive labels or physical file ordering.
+
+CelesTrak historical GP and SupGP observations remain potential
+supplementary sources, subject to coverage, provenance and acquisition
+constraints.
 
 Future investigations include independent lintle validation, targeted
 structured GP-history comparisons, Python/C++ SGP4 interpretation of
@@ -255,8 +342,13 @@ is not evidence of prospective information availability.
 
 Proposed evaluation direction: retain the full historical orbital
 population, initially investigate broad 2004–2025 development coverage
-alongside selected focal years, and consider the forthcoming 2026 annual
-archive as a separately reserved confirmatory candidate. Prevent incoming
+alongside preferred focal investigation years of 2014, 2017, 2019
+and 2025. These are candidate periods for complementary comparisons,
+not restrictions on the comprehensive historical development population
+or approved evaluation partitions.
+
+Consider the forthcoming 2026 annual archive as a separately reserved
+confirmatory candidate. Prevent incoming
 archive records for earlier epochs from silently entering the frozen
 development snapshot.
 

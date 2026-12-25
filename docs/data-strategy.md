@@ -330,6 +330,19 @@ epoch or publication availability. Canonicalization, experiment-specific
 quality eligibility and chronological holdout policies remain separate
 decisions requiring appropriate review.
 
+Following comprehensive ingestion, Adrien favors investigating focal
+years 2014, 2017, 2019 and 2025 alongside broad multi-year experiments.
+This updates the earlier bounded-pilot acquisition proposal without
+establishing fixed evaluation partitions or restricting the research
+population to those years.
+
+Future structured GP acquisitions may provide publication timestamps,
+additional provenance and improved field validation. Preserve nullable
+availability information and distinguish original acquisition formats
+from local conversions. The outstanding provider inquiry is a
+non-blocking dependency; continue development with the verified
+historical TLE collection.
+
 #### Environmental product choices
 
 Retain annual standard hourly OMNI2 files as the primary source; their independent fingerprints
