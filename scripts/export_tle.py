@@ -112,6 +112,13 @@ NORMALIZED_INNER_BLANK = 2
 NORMALIZED_EPOCH_SPACE = 4
 NORMALIZED_INNER_SEPARATOR = 8
 
+QUARANTINE_REASONS = (
+    "unexpected_two_line1_sequence",
+    "unexpected_line2_width_70",
+    "unexpected_line2_width_67",
+    "catalog_id_mismatch",
+)
+
 NUMERIC_FIELDS = (
     "mean_motion_dot_half_rev_day2",
     "mean_motion_ddot_sixth_rev_day3",
@@ -427,25 +434,48 @@ def parse_pair(
     }
 
 
-def matches_quarantine_pattern(first: bytes, second: bytes) -> bool:
-    """Recognize the observed historical two-line-1 structural anomaly."""
+def matches_quarantine_pattern(first: bytes, second: bytes, reason: str) -> bool:
+    """Recognize only explicitly designated, observed structural anomalies."""
     a = first.removesuffix(b"\n").removesuffix(b"\r")
     b = second.removesuffix(b"\n").removesuffix(b"\r")
 
-    return (
+    if not (
         a.isascii()
         and b.isascii()
         and a.startswith(b"1 ")
-        and b.startswith(b"1 ")
-        and len(a) == 70
         and a.endswith(b"\\")
         and not a.endswith(b"\\\\")
-        and len(b) == 69
-        and b[-1:].isdigit()
         and a[-2:-1].isdigit()
-        and a[2:7] == b[2:7]
-        and a[:-1] != b
-    )
+        and b[-1:].isdigit()
+    ):
+        return False
+
+    if reason == "unexpected_two_line1_sequence":
+        return (
+            b.startswith(b"1 ")
+            and len(a) == 70
+            and len(b) == 69
+            and a[2:7] == b[2:7]
+            and a[:-1] != b
+        )
+
+    if not b.startswith(b"2 "):
+        return False
+
+    try:
+        first_id = decode_id(a[2:7].decode("ascii"))
+        second_id = decode_id(b[2:7].decode("ascii"))
+    except ValueError:
+        return False
+
+    if reason == "unexpected_line2_width_70":
+        return len(a) == 70 and len(b) == 70 and first_id == second_id
+    if reason == "unexpected_line2_width_67":
+        return len(a) == 69 and len(b) == 67 and first_id == second_id
+    if reason == "catalog_id_mismatch":
+        return len(a) == 70 and len(b) == 69 and first_id != second_id
+
+    return False
 
 
 def select_tle_member(archive: ZipFile, year: int) -> ZipInfo:
@@ -514,6 +544,7 @@ def export(
     expected_epoch_space_lines: int = 0,
     expected_separator_lines: int = 0,
     quarantine_pair_no: int | None = None,
+    quarantine_reason: str | None = None,
 ) -> ExportManifest:
     if not 1957 <= year <= 2056:
         raise ValueError("Year outside supported two-digit TLE epoch range")
@@ -547,6 +578,17 @@ def export(
 
     if quarantine_pair_no is not None and not 1 <= quarantine_pair_no <= expected_pairs:
         raise ValueError("Quarantine pair number out of range")
+
+    if quarantine_reason is not None and quarantine_pair_no is None:
+        raise ValueError("Quarantine reason requires a designated pair")
+
+    reason = (
+        "unexpected_two_line1_sequence"
+        if quarantine_reason is None
+        else quarantine_reason
+    )
+    if reason not in QUARANTINE_REASONS:
+        raise ValueError("Unsupported quarantine reason")
 
     archive_path = archive_path.resolve(strict=True)
     if not archive_path.is_file():
@@ -666,7 +708,7 @@ def export(
                 if source_pair_count == quarantine_pair_no:
                     if (
                         physical_line_count != first_no + 1
-                        or not matches_quarantine_pattern(first, second)
+                        or not matches_quarantine_pattern(first, second, reason)
                     ):
                         raise ValueError(
                             f"Designated quarantine pair {source_pair_count} does not match the expected structural anomaly"
@@ -679,7 +721,7 @@ def export(
                         "source_pair_no": source_pair_count,
                         "source_line1_no": first_no,
                         "source_line2_no": physical_line_count,
-                        "reason": "unexpected_two_line1_sequence",
+                        "reason": reason,
                         "first_line_hex": first.hex(),
                         "second_line_hex": second.hex(),
                     }
@@ -883,6 +925,7 @@ class ExportArguments(TypedDict):
     expected_epoch_space_lines: int
     expected_separator_lines: int
     quarantine_pair_no: int | None
+    quarantine_reason: str | None
 
 
 def main() -> None:
@@ -902,6 +945,7 @@ def main() -> None:
     _ = parser.add_argument("--expected-epoch-space-lines", type=int, default=0)
     _ = parser.add_argument("--expected-separator-lines", type=int, default=0)
     _ = parser.add_argument("--quarantine-pair-no", type=int, default=None)
+    _ = parser.add_argument("--quarantine-reason", choices=QUARANTINE_REASONS)
 
     args = cast(ExportArguments, cast(object, vars(parser.parse_args())))
 
@@ -918,6 +962,7 @@ def main() -> None:
         expected_epoch_space_lines=args["expected_epoch_space_lines"],
         expected_separator_lines=args["expected_separator_lines"],
         quarantine_pair_no=args["quarantine_pair_no"],
+        quarantine_reason=args["quarantine_reason"],
     )
 
     print(json.dumps(manifest, indent=2, sort_keys=True))

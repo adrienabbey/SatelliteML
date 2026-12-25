@@ -927,3 +927,148 @@ def test_cli_accepts_new_normalization_counts(
     assert manifest["normalized_epoch_space_lines"] == 1
     assert manifest["skipped_separator_lines"] == 1
     assert manifest["physical_line_count"] == 5
+
+
+@pytest.mark.parametrize(
+    "reason, first, second",
+    [
+        ("unexpected_line2_width_70", LINE1 + "\\", LINE2 + "6"),
+        ("unexpected_line2_width_67", LINE1[:-1] + "\\", LINE2[:-2]),
+        (
+            "catalog_id_mismatch",
+            LINE1 + "\\",
+            checksum(LINE2[:2] + "00029" + LINE2[7:]),
+        ),
+    ],
+)
+def test_quarantine_new_historical_anomalies(
+    tmp_path: Path,
+    reason: str,
+    first: str,
+    second: str,
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [(LINE1 + "\\", LINE2), (first, second)],
+    )
+    dest = params["output_root"] / params["version"]
+
+    # No automatic quarantine, wrong position, or wrong anomaly declaration.
+    with pytest.raises(ValueError):
+        _ = tle.export(**params, expected_backslash_lines=1)
+    assert not dest.exists()
+
+    with pytest.raises(ValueError, match="does not match"):
+        _ = tle.export(
+            **params,
+            expected_backslash_lines=1,
+            quarantine_pair_no=1,
+            quarantine_reason=reason,
+        )
+    assert not dest.exists()
+
+    wrong_reason = (
+        "unexpected_line2_width_67"
+        if reason == "unexpected_line2_width_70"
+        else "unexpected_line2_width_70"
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        _ = tle.export(
+            **params,
+            expected_backslash_lines=1,
+            quarantine_pair_no=2,
+            quarantine_reason=wrong_reason,
+        )
+    assert not dest.exists()
+
+    result = tle.export(
+        **params,
+        expected_backslash_lines=1,
+        quarantine_pair_no=2,
+        quarantine_reason=reason,
+    )
+
+    assert result["source_pair_count"] == 2
+    assert result["row_count"] == 1
+    assert result["quarantined_pair_count"] == 1
+    assert result["physical_line_count"] == 4
+    assert result["normalized_backslash_lines"] == 1
+
+    path = dest / "quarantine.json"
+    record = cast(tle.QuarantinedPair, json.loads(path.read_text()))
+    assert record["reason"] == reason
+    assert record["source_pair_no"] == 2
+    assert record["source_line1_no"] == 3
+    assert record["source_line2_no"] == 4
+    assert record["source_member_sha256"] == params["expected_member_sha256"]
+    assert bytes.fromhex(record["first_line_hex"]) == (first + "\n").encode()
+    assert bytes.fromhex(record["second_line_hex"]) == (second + "\n").encode()
+    assert result["quarantine_sha256"] == tle.sha256_file(path)
+
+    rows = pq.read_table(dest / "observations.parquet").to_pylist()  # pyright: ignore[reportUnknownMemberType]
+    assert rows[0]["source_pair_no"] == 1
+    assert rows[0]["source_line1_no"] == 1
+    assert rows[0]["source_line2_no"] == 2
+
+
+@pytest.mark.parametrize(
+    "pair_no, reason",
+    [(None, "catalog_id_mismatch"), (1, "unrecognized_reason")],
+)
+def test_reject_invalid_quarantine_declaration(
+    tmp_path: Path,
+    pair_no: int | None,
+    reason: str,
+) -> None:
+    _, params = fixture_zip(tmp_path, [(LINE1, LINE2)])
+
+    with pytest.raises(ValueError):
+        _ = tle.export(
+            **params,
+            quarantine_pair_no=pair_no,
+            quarantine_reason=reason,
+        )
+
+    assert not (params["output_root"] / params["version"]).exists()
+
+
+def test_cli_accepts_explicit_quarantine_reason(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, params = fixture_zip(
+        tmp_path,
+        [(LINE1 + "\\", LINE2 + "6"), (LINE1, LINE2)],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "export_tle.py",
+            "--archive",
+            str(params["archive_path"]),
+            "--output-root",
+            str(params["output_root"]),
+            "--year",
+            str(params["year"]),
+            "--version",
+            str(params["version"]),
+            "--expected-zip-sha256",
+            params["expected_zip_sha256"],
+            "--expected-member-sha256",
+            params["expected_member_sha256"],
+            "--expected-pairs",
+            "2",
+            "--quarantine-pair-no",
+            "1",
+            "--quarantine-reason",
+            "unexpected_line2_width_70",
+        ],
+    )
+
+    tle.main()
+
+    manifest = cast(tle.ExportManifest, json.loads(capsys.readouterr().out))
+    assert manifest["row_count"] == 1
+    assert manifest["quarantined_pair_count"] == 1
