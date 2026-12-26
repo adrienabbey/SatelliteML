@@ -1,0 +1,105 @@
+"""Tests for the comprehensive historical TLE canonical generator."""
+
+import json
+import sys
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from build_historical_canonical_tle import (
+    IngestionPlan,
+    SourceSpec,
+    load_ingestion_plan,
+)
+
+
+@pytest.fixture
+def sample_archive():
+    return {
+        "year": 2004,
+        "part": 1,
+        "version": "space_track_tle_2004_part01_v1",
+        "archive_path": "/sources/tle2004_1of8.txt.zip",
+        "source_member": "tle2004_1of8.txt",
+        "expected_zip_sha256": "a" * 64,
+        "expected_member_sha256": "b" * 64,
+        "expected_pairs": 100,
+        "quarantine_pair_no": None,
+    }
+
+
+@pytest.fixture
+def sample_plan(sample_archive):
+    return {
+        "created_at_utc": "2026-12-25T06:00:00+00:00",
+        "git_revision": "c" * 40,
+        "exporter_script_sha256": "d" * 64,
+        "archives": [sample_archive],
+    }
+
+
+def write_plan(tmp_path: Path, data: dict) -> Path:
+    path = tmp_path / "ingestion-plan.json"
+    _ = path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_load_ingestion_plan(tmp_path, sample_plan):
+    path = write_plan(tmp_path, sample_plan)
+
+    plan = load_ingestion_plan(path)
+
+    assert isinstance(plan, IngestionPlan)
+    assert plan.git_revision == "c" * 40
+    assert plan.exporter_script_sha256 == "d" * 64
+    assert isinstance(plan.archives, tuple)
+    assert len(plan.archives) == 1
+
+    source = plan.archives[0]
+
+    assert isinstance(source, SourceSpec)
+    assert source.version == "space_track_tle_2004_part01_v1"
+    assert source.year == 2004
+    assert source.part == 1
+    assert source.archive_path == Path("/sources/tle2004_1of8.txt.zip")
+    assert source.source_member == "tle2004_1of8.txt"
+    assert source.expected_zip_sha256 == "a" * 64
+    assert source.expected_member_sha256 == "b" * 64
+    assert source.expected_pairs == 100
+    assert source.quarantine_pair_no is None
+
+
+def test_source_is_immutable(tmp_path, sample_plan):
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+    with pytest.raises(FrozenInstanceError):
+        setattr(plan.archives[0], "year", 2025)
+
+
+def test_duplicate_versions(tmp_path, sample_plan):
+    sample_plan["archives"].append(dict(sample_plan["archives"][0]))
+
+    with pytest.raises(ValueError):
+        load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+
+def test_empty_archives(tmp_path, sample_plan):
+    sample_plan["archives"] = []
+
+    with pytest.raises(ValueError):
+        load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+
+def test_missing_required_field(tmp_path, sample_plan):
+    del sample_plan["archives"][0]["version"]
+
+    with pytest.raises(ValueError):
+        load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+
+def test_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        load_ingestion_plan(tmp_path / "nonexistent.json")
