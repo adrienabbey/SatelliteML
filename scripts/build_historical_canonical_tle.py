@@ -24,6 +24,22 @@ class IngestionPlan:
     archives: tuple[SourceSpec, ...]
 
 
+@dataclass(frozen=True)
+class DatasetManifest:
+    dataset: str
+    version: str
+    archive_year: int
+    source_archive: str
+    source_archive_sha256: str
+    source_member: str
+    source_member_sha256: str
+    source_pair_count: int
+    quarantined_pair_count: int
+    row_count: int
+    parquet_sha256: str
+    exporter_script_sha256: str
+
+
 def require_string(value: object, field: str) -> str:
     if not isinstance(value, str):
         raise TypeError(f"{field} must be a string")
@@ -142,3 +158,58 @@ def load_ingestion_plan(path: Path) -> IngestionPlan:
     )
 
     return ingestion_plan
+
+
+def load_dataset_manifest(path: Path) -> DatasetManifest:
+    """
+    1. Open and deserialize the JSON file.
+    2. Validate that the top-level object is a dictionary.
+    3. Extract and validate the required fields using your existing helper functions.
+    4. Construct and return a DatasetManifest.
+    5. Convert missing-field KeyError exceptions into informative ValueError exceptions, as before.
+    """
+
+    with path.open("r", encoding="utf-8") as file:
+        raw_contents: object = cast(object, json.load(fp=file))
+
+    contents: dict[str, object] = require_json_object(
+        value=raw_contents, field="dataset manifest"
+    )
+
+    try:
+        dataset_manifest: DatasetManifest = DatasetManifest(
+            dataset=require_string(value=contents["dataset"], field="dataset"),
+            version=require_string(value=contents["version"], field="version"),
+            archive_year=require_int(
+                value=contents["archive_year"], field="archive_year"
+            ),
+            source_archive=require_string(
+                value=contents["source_archive"], field="source_archive"
+            ),
+            source_archive_sha256=require_string(
+                value=contents["source_archive_sha256"], field="source_archive_sha256"
+            ),
+            source_member=require_string(
+                value=contents["source_member"], field="source_member"
+            ),
+            source_member_sha256=require_string(
+                value=contents["source_member_sha256"], field="source_member_sha256"
+            ),
+            source_pair_count=require_int(
+                value=contents["source_pair_count"], field="source_pair_count"
+            ),
+            quarantined_pair_count=require_int(
+                value=contents["quarantined_pair_count"], field="quarantined_pair_count"
+            ),
+            row_count=require_int(value=contents["row_count"], field="row_count"),
+            parquet_sha256=require_string(
+                value=contents["parquet_sha256"], field="parquet_sha256"
+            ),
+            exporter_script_sha256=require_string(
+                value=contents["exporter_script_sha256"], field="exporter_script_sha256"
+            ),
+        )
+    except KeyError as error:
+        raise ValueError(f"Missing required field: {error}") from error
+
+    return dataset_manifest

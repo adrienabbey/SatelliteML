@@ -11,8 +11,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from build_historical_canonical_tle import (
+    DatasetManifest,
     IngestionPlan,
     SourceSpec,
+    load_dataset_manifest,
     load_ingestion_plan,
 )
 
@@ -162,3 +164,90 @@ def test_invalid_revision_type(tmp_path: Path, sample_plan: SamplePlan) -> None:
 
     with pytest.raises(TypeError):
         _ = load_ingestion_plan(write_plan(tmp_path, invalid_plan))
+
+
+@pytest.fixture
+def sample_manifest() -> dict[str, object]:
+    return {
+        "dataset": "space_track_tle",
+        "version": "space_track_tle_2004_part01_v1",
+        "archive_year": 2004,
+        "source_archive": "tle2004_1of8.txt.zip",
+        "source_archive_sha256": "a" * 64,
+        "source_member": "tle2004_1of8.txt",
+        "source_member_sha256": "b" * 64,
+        "source_pair_count": 100,
+        "quarantined_pair_count": 0,
+        "row_count": 100,
+        "parquet_sha256": "e" * 64,
+        "exporter_script_sha256": "d" * 64,
+    }
+
+
+def write_manifest(tmp_path: Path, data: object) -> Path:
+    path = tmp_path / "manifest.json"
+    _ = path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_load_dataset_manifest(
+    tmp_path: Path,
+    sample_manifest: dict[str, object],
+) -> None:
+    manifest = load_dataset_manifest(write_manifest(tmp_path, sample_manifest))
+
+    assert manifest == DatasetManifest(
+        dataset="space_track_tle",
+        version="space_track_tle_2004_part01_v1",
+        archive_year=2004,
+        source_archive="tle2004_1of8.txt.zip",
+        source_archive_sha256="a" * 64,
+        source_member="tle2004_1of8.txt",
+        source_member_sha256="b" * 64,
+        source_pair_count=100,
+        quarantined_pair_count=0,
+        row_count=100,
+        parquet_sha256="e" * 64,
+        exporter_script_sha256="d" * 64,
+    )
+
+
+def test_manifest_missing_field(
+    tmp_path: Path,
+    sample_manifest: dict[str, object],
+) -> None:
+    del sample_manifest["row_count"]
+
+    with pytest.raises(ValueError, match="row_count"):
+        _ = load_dataset_manifest(write_manifest(tmp_path, sample_manifest))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("version", 123),
+        ("archive_year", "2004"),
+        ("row_count", True),
+        ("parquet_sha256", None),
+    ],
+)
+def test_manifest_invalid_field(
+    tmp_path: Path,
+    sample_manifest: dict[str, object],
+    field: str,
+    value: object,
+) -> None:
+    sample_manifest[field] = value
+
+    with pytest.raises(TypeError, match=field):
+        _ = load_dataset_manifest(write_manifest(tmp_path, sample_manifest))
+
+
+def test_manifest_invalid_root(tmp_path: Path) -> None:
+    with pytest.raises(TypeError):
+        _ = load_dataset_manifest(write_manifest(tmp_path, []))
+
+
+def test_manifest_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        _ = load_dataset_manifest(tmp_path / "nonexistent.json")
