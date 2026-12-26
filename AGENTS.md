@@ -176,8 +176,30 @@ Prefer small, reviewable changes.
 
 Explain significant changes and provide appropriate verification steps.
 
-Provide complete files or targeted replacements as appropriate, along with suggested Git commit
-messages.
+### Implementation Delivery
+
+Match the delivery format to the complexity and educational purpose of the
+implementation.
+
+- For small, localized changes, provide targeted replacement blocks with precise
+  locations and unambiguous instructions.
+- For extensive changes, multiple noncontiguous edits within a file, or
+  interdependent modifications, prefer complete, copy/paste-ready file contents
+  based on the current repository revision.
+- Provide each affected file separately. Preserve unrelated content and avoid
+  placeholders, omitted sections, or instructions requiring the researcher to
+  reconstruct the complete implementation.
+- If initially localized changes accumulate into a complicated sequence,
+  consolidate them into a complete replacement file rather than continuing to
+  layer additional edits.
+- For guided scientific implementations, organize development into coherent,
+  independently testable increments. Prioritize understanding the methodology
+  and implementation decisions over manually transcribing or assembling code.
+- Explain significant changes and their rationale before providing code. Include
+  validation procedures and suggested Git commit messages.
+
+The objective is to minimize mechanical editing overhead without reducing
+researcher understanding, meaningful review, or scientific accountability.
 
 Preserve both researchers' contributions and avoid replacing existing approaches without sufficient
 justification.
@@ -185,7 +207,8 @@ justification.
 ### Human Review Briefings
 
 Accompany significant proposed changes with a concise human-review briefing before detailed
-implementation material whenever practical.
+implementation material whenever practical. Use a clearly separated, boxed summary for
+documentation-only review proposals where supported by the interface.
 
 Identify:
 

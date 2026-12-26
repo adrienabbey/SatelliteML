@@ -68,6 +68,13 @@ spanning pre-Starlink, early expansion, and recent populations; verify source co
 provenance, and researcher exposure before designating any holdout. See
 [data strategy](data-strategy.md). Expand only when it answers a research question.
 
+R1.2 subsequently acquired, exported and verified the full available
+2004–2025 nominal orbital archive collection, containing actual epoch
+years 1959–2025. See the [historical audit](tle-historical-audit.md).
+Comprehensive canonicalization and evaluation remain outstanding.
+Compare broad multi-year development against focal-year and training-volume
+experiments rather than assuming that more historical data improves results.
+
 ### DATA-02 — Existing fused dataset
 
 Investigate and resolve outstanding issues with Dominic's existing fused dataset and the associated
@@ -772,6 +779,22 @@ Publication preparation may proceed in parallel using verified historical eviden
 experiments remain underway.
 
 Preserve more detailed historical investigation requirements, including:
+
+- Historical TLE formatting, independent parser validation, malformed BSTAR,
+  checksum conventions, structured GP history and publication timestamps
+  (DATA-01, DATA-05, QC-01–05).
+- Source-generation explanations for the December 2020 repetition shift and
+  2025 near-epoch shift, including population-stratified diagnostics.
+- Near-epoch normalization sensitivity; reverse-chronological partitions
+  may be supplementary diagnostics, never prospective or confirmatory
+  evaluation (QC-01–05, EVAL-04).
+- Time-appropriate object classification ablation, orbital-regime-dependent
+  environmental effects, solar-cycle descriptors and solar activity feature
+  ablation (FEAT-01, WEATHER-01–04, EVAL-03).
+- A separate, critical literature review of complementary orbital forecasting,
+  drag modeling and historical data-quality research (PUB-02).
+- Deadline-aware research scope and progress reassessment before DCASS
+  submission (PUB-04).
 
 - Regression testing of valid orbital angular endpoints (QC-01, INFRA-05).
 - Forecast performance sensitivity to nominal versus actual matching intervals (MODEL-04, EVAL-03).
