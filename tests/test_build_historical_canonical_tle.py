@@ -4,6 +4,7 @@ import json
 import sys
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 
@@ -16,8 +17,15 @@ from build_historical_canonical_tle import (
 )
 
 
+class SamplePlan(TypedDict):
+    created_at_utc: str
+    git_revision: str
+    exporter_script_sha256: str
+    archives: list[dict[str, object]]
+
+
 @pytest.fixture
-def sample_archive():
+def sample_archive() -> dict[str, object]:
     return {
         "year": 2004,
         "part": 1,
@@ -32,7 +40,7 @@ def sample_archive():
 
 
 @pytest.fixture
-def sample_plan(sample_archive):
+def sample_plan(sample_archive: dict[str, object]) -> SamplePlan:
     return {
         "created_at_utc": "2026-12-25T06:00:00+00:00",
         "git_revision": "c" * 40,
@@ -41,13 +49,13 @@ def sample_plan(sample_archive):
     }
 
 
-def write_plan(tmp_path: Path, data: dict) -> Path:
+def write_plan(tmp_path: Path, data: object) -> Path:
     path = tmp_path / "ingestion-plan.json"
     _ = path.write_text(json.dumps(data), encoding="utf-8")
     return path
 
 
-def test_load_ingestion_plan(tmp_path, sample_plan):
+def test_load_ingestion_plan(tmp_path: Path, sample_plan: SamplePlan) -> None:
     path = write_plan(tmp_path, sample_plan)
 
     plan = load_ingestion_plan(path)
@@ -72,34 +80,85 @@ def test_load_ingestion_plan(tmp_path, sample_plan):
     assert source.quarantine_pair_no is None
 
 
-def test_source_is_immutable(tmp_path, sample_plan):
+def test_source_is_immutable(tmp_path: Path, sample_plan: SamplePlan) -> None:
     plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
 
     with pytest.raises(FrozenInstanceError):
-        setattr(plan.archives[0], "year", 2025)
+        # Deliberately bypass static checking to test runtime immutability.
+        setattr(plan.archives[0], "year", 2025)  # noqa: B010
 
 
-def test_duplicate_versions(tmp_path, sample_plan):
+def test_duplicate_versions(tmp_path: Path, sample_plan: SamplePlan) -> None:
     sample_plan["archives"].append(dict(sample_plan["archives"][0]))
 
     with pytest.raises(ValueError):
-        load_ingestion_plan(write_plan(tmp_path, sample_plan))
+        _ = load_ingestion_plan(write_plan(tmp_path, sample_plan))
 
 
-def test_empty_archives(tmp_path, sample_plan):
+def test_empty_archives(tmp_path: Path, sample_plan: SamplePlan) -> None:
     sample_plan["archives"] = []
 
     with pytest.raises(ValueError):
-        load_ingestion_plan(write_plan(tmp_path, sample_plan))
+        _ = load_ingestion_plan(write_plan(tmp_path, sample_plan))
 
 
-def test_missing_required_field(tmp_path, sample_plan):
+def test_missing_required_field(tmp_path: Path, sample_plan: SamplePlan) -> None:
     del sample_plan["archives"][0]["version"]
 
     with pytest.raises(ValueError):
-        load_ingestion_plan(write_plan(tmp_path, sample_plan))
+        _ = load_ingestion_plan(write_plan(tmp_path, sample_plan))
 
 
-def test_missing_file(tmp_path):
+def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        load_ingestion_plan(tmp_path / "nonexistent.json")
+        _ = load_ingestion_plan(tmp_path / "nonexistent.json")
+
+
+def test_invalid_plan_type(tmp_path: Path) -> None:
+    with pytest.raises(TypeError):
+        _ = load_ingestion_plan(write_plan(tmp_path, "not an object"))
+
+
+def test_invalid_archives_type(tmp_path: Path, sample_plan: SamplePlan) -> None:
+    invalid_plan = {**sample_plan, "archives": "not an array"}
+
+    with pytest.raises(TypeError):
+        _ = load_ingestion_plan(write_plan(tmp_path, invalid_plan))
+
+
+def test_invalid_archive_entry(tmp_path: Path, sample_plan: SamplePlan) -> None:
+    invalid_plan = {**sample_plan, "archives": [123]}
+
+    with pytest.raises(TypeError):
+        _ = load_ingestion_plan(write_plan(tmp_path, invalid_plan))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("version", 123),
+        ("year", "2004"),
+        ("year", True),
+        ("part", "1"),
+        ("archive_path", 123),
+        ("expected_pairs", "100"),
+        ("quarantine_pair_no", "1"),
+    ],
+)
+def test_invalid_archive_field_type(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    field: str,
+    value: object,
+) -> None:
+    sample_plan["archives"][0][field] = value
+
+    with pytest.raises(TypeError):
+        _ = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+
+def test_invalid_revision_type(tmp_path: Path, sample_plan: SamplePlan) -> None:
+    invalid_plan = {**sample_plan, "git_revision": 123}
+
+    with pytest.raises(TypeError):
+        _ = load_ingestion_plan(write_plan(tmp_path, invalid_plan))

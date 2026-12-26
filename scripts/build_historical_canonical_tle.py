@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,41 @@ class IngestionPlan:
     archives: tuple[SourceSpec, ...]
 
 
+def require_string(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{field} must be a string")
+
+    return value
+
+
+def require_int(value: object, field: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise TypeError(f"{field} must be an int")
+
+    return value
+
+
+def require_optional_int(value: object, field: str) -> int | None:
+    if value is None:
+        return None
+
+    return require_int(value, field)
+
+
+def require_json_object(value: object, field: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise TypeError(f"{field} must be a JSON object")
+
+    return cast(dict[str, object], value)
+
+
+def require_json_array(value: object, field: str) -> list[object]:
+    if not isinstance(value, list):
+        raise TypeError(f"{field} must be a JSON array")
+
+    return cast(list[object], value)
+
+
 def load_ingestion_plan(path: Path) -> IngestionPlan:
     """
     1. Read the JSON file.
@@ -34,12 +70,22 @@ def load_ingestion_plan(path: Path) -> IngestionPlan:
     """
 
     with path.open("r", encoding="utf-8") as file:
-        contents = json.load(fp=file)
+        raw_contents: object = cast(object, json.load(fp=file))
+
+    contents: dict[str, object] = require_json_object(
+        value=raw_contents, field="ingestion plan"
+    )
 
     try:
-        git_revision = contents["git_revision"]
-        exporter_script_sha256 = contents["exporter_script_sha256"]
-        archives = contents["archives"]
+        git_revision: str = require_string(
+            value=contents["git_revision"], field="git_revision"
+        )
+        exporter_script_sha256: str = require_string(
+            value=contents["exporter_script_sha256"], field="exporter_script_sha256"
+        )
+        archives: list[object] = require_json_array(
+            value=contents["archives"], field="archives"
+        )
     except KeyError as error:
         raise ValueError(f"Missing required field: {error}") from error
 
@@ -47,17 +93,33 @@ def load_ingestion_plan(path: Path) -> IngestionPlan:
     parsed_archives: list[SourceSpec] = []
 
     try:
-        for archive in archives:
+        for archive_entry in archives:
+            archive: dict[str, object] = require_json_object(
+                value=archive_entry, field="archive entry"
+            )
             parsed_archive = SourceSpec(
-                version=archive["version"],
-                year=archive["year"],
-                part=archive["part"],
-                archive_path=Path(archive["archive_path"]),
-                source_member=archive["source_member"],
-                expected_zip_sha256=archive["expected_zip_sha256"],
-                expected_member_sha256=archive["expected_member_sha256"],
-                expected_pairs=archive["expected_pairs"],
-                quarantine_pair_no=archive["quarantine_pair_no"],
+                version=require_string(value=archive["version"], field="version"),
+                year=require_int(value=archive["year"], field="year"),
+                part=require_optional_int(value=archive["part"], field="part"),
+                archive_path=Path(
+                    require_string(value=archive["archive_path"], field="archive_path")
+                ),
+                source_member=require_string(
+                    value=archive["source_member"], field="source_member"
+                ),
+                expected_zip_sha256=require_string(
+                    value=archive["expected_zip_sha256"], field="expected_zip_sha256"
+                ),
+                expected_member_sha256=require_string(
+                    value=archive["expected_member_sha256"],
+                    field="expected_member_sha256",
+                ),
+                expected_pairs=require_int(
+                    value=archive["expected_pairs"], field="expected_pairs"
+                ),
+                quarantine_pair_no=require_optional_int(
+                    value=archive["quarantine_pair_no"], field="quarantine_pair_no"
+                ),
             )
 
             if parsed_archive.version in seen_versions:
