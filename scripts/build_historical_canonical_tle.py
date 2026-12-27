@@ -20,6 +20,8 @@ datasets before performing canonical representative selection. Preserve source
 provenance and ensure reproducibility throughout the process.
 """
 
+# cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan
+
 import hashlib
 import json
 from concurrent.futures import Future, ThreadPoolExecutor

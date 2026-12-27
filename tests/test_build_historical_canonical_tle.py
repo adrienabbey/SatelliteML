@@ -360,7 +360,7 @@ def sample_collection(
         "source_member": "tle2005.txt",
     }
 
-    # Intentionally use nonchronological ingestion plan order.
+    # Intentionally use non-chronological ingestion plan order.
     sample_plan["archives"].insert(0, second_archive)
 
     second_directory = sample_export.parent / version
