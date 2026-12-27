@@ -20,8 +20,9 @@ datasets before performing canonical representative selection. Preserve source
 provenance and ensure reproducibility throughout the process.
 """
 
-# cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan
+# cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan executemany
 
+from _duckdb import DuckDBPyRelation
 import hashlib
 import json
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -592,3 +593,72 @@ def validate_source_schema(
         raise ValueError(
             f"schema mismatch: {path}; expected {EXPECTED_SOURCE_SCHEMA}, got {actual_schema}"
         )
+
+
+# -----------------------------------------------------------------------------
+# Source Registration
+# -----------------------------------------------------------------------------
+
+
+def register_historical_sources(
+    connection: duckdb.DuckDBPyConnection,
+    sources: tuple[VerifiedSource, ...],
+) -> None:
+    """
+    Register verified historical exports as a unified DuckDB view.
+
+    Validate each source schema and retain its dataset version as explicit
+    observation provenance.
+
+    Expose all original observations without filtering, deduplication, or
+    representative selection.
+
+    Require a nonempty source collection and propagate registration failures to
+    the caller.
+    """
+
+    if not sources:
+        raise ValueError("sources must be at least 1")
+
+    catalog_rows: list[tuple[str, str]] = []
+    parquet_paths: list[str] = []
+
+    for source in sources:
+        validate_source_schema(connection, path=source.parquet_path.resolve())
+        catalog_rows.append((str(source.parquet_path.resolve()), source.source.version))
+        parquet_paths.append(str(source.parquet_path.resolve()))
+
+    _ = connection.execute(
+        query="""
+        CREATE TEMP TABLE historical_source_catalog (
+            parquet_path VARCHAR PRIMARY KEY,
+            source_dataset_version VARCHAR NOT NULL UNIQUE
+        )
+    """
+    )
+
+    _ = connection.executemany(
+        query="""
+        INSERT INTO historical_source_catalog
+        VALUES (?, ?)
+        """,
+        parameters=catalog_rows,
+    )
+
+    relation: DuckDBPyRelation = connection.read_parquet(
+        parquet_paths,
+        filename=True,
+        hive_partitioning=False,
+    )
+
+    _ = relation.create_view(view_name="historical_source_files", replace=False)
+
+    _ = connection.execute("""
+        CREATE TEMP VIEW historical_observations AS
+        SELECT
+            observations.* EXCLUDE (filename),
+            catalog.source_dataset_version
+        FROM historical_source_files AS observations
+        LEFT JOIN historical_source_catalog AS catalog
+            ON observations.filename = catalog.parquet_path
+    """)

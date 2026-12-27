@@ -1,5 +1,6 @@
 """Tests for the comprehensive historical TLE canonical generator."""
 
+from datetime import UTC, datetime
 import hashlib
 import json
 import sys
@@ -24,6 +25,7 @@ from build_historical_canonical_tle import (
     VerifiedSource,
     load_dataset_manifest,
     load_ingestion_plan,
+    register_historical_sources,
     validate_dataset_manifest,
     validate_source_schema,
     verify_source,
@@ -559,3 +561,97 @@ def test_validate_source_schema_mismatch(
         pytest.raises(ValueError, match="schema mismatch"),
     ):
         validate_source_schema(connection, path)
+
+
+@pytest.fixture
+def verified_parquet_sources(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_manifest: dict[str, object],
+) -> tuple[VerifiedSource, ...]:
+    first_archive = sample_plan["archives"][0]
+    first_archive["expected_pairs"] = 1
+
+    sample_plan["archives"].append(
+        {
+            **first_archive,
+            "part": 2,
+            "version": "space_track_tle_2004_part02_v1",
+            "archive_path": "/sources/tle2004_2of8.txt.zip",
+            "source_member": "tle2004_2of8.txt",
+        }
+    )
+
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+    for source in plan.archives:
+        directory = tmp_path / source.version
+        directory.mkdir()
+        parquet_path = directory / "observations.parquet"
+
+        table = pa.Table.from_pylist(
+            [
+                {
+                    "source_pair_no": 1,
+                    "archive_year": 2004,
+                    "norad_id": 12345,
+                    "epoch_utc": datetime(2004, 1, 1, tzinfo=UTC),
+                    "mean_motion_rev_day": 15.0,
+                    "orbital_parse_ok": True,
+                    "orbital_physical_ok": True,
+                    "checksum_flags": 0,
+                }
+            ],
+            schema=tle.SCHEMA,
+        )
+
+        pq.write_table(table, parquet_path)  # pyright: ignore[reportUnknownMemberType]
+
+        manifest: dict[str, object] = {
+            **sample_manifest,
+            "version": source.version,
+            "source_archive": source.archive_path.name,
+            "source_member": source.source_member,
+            "source_pair_count": 1,
+            "row_count": 1,
+            "parquet_sha256": hashlib.sha256(parquet_path.read_bytes()).hexdigest(),
+        }
+
+        _ = write_manifest(directory, manifest)
+
+    return verify_sources(plan, tmp_path, workers=1)
+
+
+def test_register_historical_sources(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+) -> None:
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        rows = connection.execute("""
+            SELECT
+                source_dataset_version,
+                source_pair_no,
+                archive_year,
+                norad_id
+            FROM historical_observations
+            ORDER BY source_dataset_version
+        """).fetchall()
+
+        assert rows == [
+            ("space_track_tle_2004_part01_v1", 1, 2004, 12345),
+            ("space_track_tle_2004_part02_v1", 1, 2004, 12345),
+        ]
+
+        assert len(connection.table("historical_observations").columns) == 29
+
+
+def test_register_empty_historical_sources() -> None:
+    with (
+        duckdb.connect() as connection,
+        pytest.raises(ValueError, match="sources"),
+    ):
+        register_historical_sources(connection, ())
