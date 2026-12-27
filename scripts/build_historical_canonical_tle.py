@@ -862,8 +862,8 @@ def materialize_epoch_scope(
         raise ValueError("epoch scope error: start_utc must be in UTC time")
     if end_utc.utcoffset() != timedelta(days=0):
         raise ValueError("epoch scope error: end_utc must be in UTC time")
-    if start_utc > end_utc:
-        raise ValueError("epoch scope error: start_utc must not be after end_utc")
+    if start_utc >= end_utc:
+        raise ValueError("epoch scope error: start_utc must precede end_utc")
 
     _ = connection.execute(
         query="""--sql
@@ -906,3 +906,33 @@ def register_canonical_dataset(
             LEFT JOIN canonical_epoch_quality AS quality USING (norad_id, epoch_utc)
         """
     )
+
+
+# -----------------------------------------------------------------------------
+# Canonical Partition Export
+# -----------------------------------------------------------------------------
+
+
+def write_canonical_partition(
+    connection: duckdb.DuckDBPyConnection,
+    path: Path,
+) -> None:
+    """
+    Export the assembled canonical observations to a compressed Parquet file.
+
+    Preserve all canonical observation fields and quality indicators without
+    additional filtering or transformation.
+
+    Require a new destination file and raise FileExistsError if the destination
+    already exists. The caller is responsible for establishing the epoch scope
+    and creating the destination directory.
+    """
+
+    if path.exists():
+        raise FileExistsError("destination file already exists")
+
+    relation: duckdb.DuckDBPyRelation = connection.table(
+        table_name="canonical_observations"
+    )
+
+    relation.write_parquet(file_name=str(path), compression="zstd")

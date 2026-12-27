@@ -37,6 +37,7 @@ from build_historical_canonical_tle import (
     validate_source_schema,
     verify_source,
     verify_sources,
+    write_canonical_partition,
 )
 
 
@@ -895,7 +896,14 @@ def test_materialize_epoch_scope() -> None:
         ]
 
 
-def test_materialize_invalid_epoch_scope() -> None:
+@pytest.mark.parametrize(
+    "end_utc",
+    [
+        datetime(2004, 1, 1, tzinfo=UTC),
+        datetime(2004, 2, 1, tzinfo=UTC),
+    ],
+)
+def test_materialize_invalid_epoch_scope(end_utc: datetime) -> None:
     with (
         duckdb.connect() as connection,
         pytest.raises(ValueError, match="epoch scope"),
@@ -903,7 +911,7 @@ def test_materialize_invalid_epoch_scope() -> None:
         materialize_epoch_scope(
             connection,
             datetime(2004, 2, 1, tzinfo=UTC),
-            datetime(2004, 1, 1, tzinfo=UTC),
+            end_utc,
         )
 
 
@@ -939,3 +947,61 @@ def test_register_canonical_dataset(
         assert rows == [("space_track_tle_2004_part01_v1", 1, 2, 2, 1)]
 
         assert len(connection.table("canonical_observations").columns) == 40
+
+
+def test_write_canonical_partition(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+) -> None:
+    output_path: Path = tmp_path / "2004.parquet"
+
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        materialize_epoch_scope(
+            connection,
+            datetime(2004, 1, 1, tzinfo=UTC),
+            datetime(2005, 1, 1, tzinfo=UTC),
+        )
+
+        register_canonical_representatives(connection)
+        register_canonical_quality(connection)
+        register_canonical_dataset(connection)
+
+        expected = connection.table("canonical_observations")
+        expected_columns = expected.columns
+        expected_types = expected.types
+        expected_rows = expected.fetchall()
+
+        write_canonical_partition(connection, output_path)
+
+    assert output_path.is_file()
+    assert output_path.stat().st_size > 0
+
+    # Reopen the exported artifact independently of the original connection.
+    with duckdb.connect() as connection:
+        actual = connection.read_parquet(str(output_path))
+
+        assert actual.columns == expected_columns
+        assert actual.types == expected_types
+        assert actual.fetchall() == expected_rows
+
+
+def test_write_canonical_partition_refuses_overwrite(
+    tmp_path: Path,
+) -> None:
+    output_path: Path = tmp_path / "existing.parquet"
+    original_contents: bytes = b"existing dataset artifact"
+
+    _ = output_path.write_bytes(original_contents)
+
+    with (
+        duckdb.connect() as connection,
+        pytest.raises(FileExistsError),
+    ):
+        write_canonical_partition(connection, output_path)
+
+    assert output_path.read_bytes() == original_contents
