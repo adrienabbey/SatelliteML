@@ -23,6 +23,7 @@ import export_tle as tle
 from build_historical_canonical_tle import (
     DatasetManifest,
     IngestionPlan,
+    PartitionMetadata,
     SourceSpec,
     VerifiedSource,
     load_dataset_manifest,
@@ -32,6 +33,7 @@ from build_historical_canonical_tle import (
     register_canonical_quality,
     register_canonical_representatives,
     register_historical_sources,
+    validate_canonical_partition,
     validate_dataset_manifest,
     validate_registered_source_counts,
     validate_source_schema,
@@ -1005,3 +1007,130 @@ def test_write_canonical_partition_refuses_overwrite(
         write_canonical_partition(connection, output_path)
 
     assert output_path.read_bytes() == original_contents
+
+
+@pytest.mark.parametrize(
+    ("year", "expected_input", "expected_rows"),
+    [
+        (2004, 2, 1),
+        (2005, 0, 0),
+    ],
+)
+def test_validate_canonical_partition(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+    year: int,
+    expected_input: int,
+    expected_rows: int,
+) -> None:
+    output_path = tmp_path / f"{year}.parquet"
+    start_utc = datetime(year, 1, 1, tzinfo=UTC)
+    end_utc = datetime(year + 1, 1, 1, tzinfo=UTC)
+
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+        materialize_epoch_scope(connection, start_utc, end_utc)
+
+        register_canonical_representatives(connection)
+        register_canonical_quality(connection)
+        register_canonical_dataset(connection)
+
+        write_canonical_partition(connection, output_path)
+
+        metadata = validate_canonical_partition(
+            connection,
+            output_path,
+            start_utc,
+            end_utc,
+        )
+
+    assert isinstance(metadata, PartitionMetadata)
+    assert metadata.path == output_path
+    assert metadata.start_utc == start_utc
+    assert metadata.end_utc == end_utc
+    assert metadata.input_row_count == expected_input
+    assert metadata.row_count == expected_rows
+    assert metadata.parquet_bytes == output_path.stat().st_size
+    assert (
+        metadata.parquet_sha256 == hashlib.sha256(output_path.read_bytes()).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Missing canonical observation.
+        "SELECT * FROM canonical_observations WHERE FALSE",
+        # Duplicate canonical observation.
+        """
+        SELECT * FROM canonical_observations
+        UNION ALL
+        SELECT * FROM canonical_observations
+        """,
+        # Incorrect source multiplicity.
+        """
+        SELECT * REPLACE (
+            source_records_at_epoch + 1 AS source_records_at_epoch
+        )
+        FROM canonical_observations
+        """,
+        # Missing source provenance.
+        """
+        SELECT * REPLACE (
+            CAST(NULL AS VARCHAR) AS source_dataset_version
+        )
+        FROM canonical_observations
+        """,
+        # Different satellite-epoch key, despite identical row counts.
+        """
+        SELECT * REPLACE (
+            CAST(norad_id + 1 AS UINTEGER) AS norad_id
+        )
+        FROM canonical_observations
+        """,
+        # Observation outside the requested epoch scope.
+        """
+        SELECT * REPLACE (
+            TIMESTAMPTZ '2005-01-01 00:00:00+00' AS epoch_utc
+        )
+        FROM canonical_observations
+        """,
+        # Missing required column.
+        """
+        SELECT * EXCLUDE (source_pair_no)
+        FROM canonical_observations
+        """,
+    ],
+)
+def test_validate_invalid_canonical_partition(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+    query: str,
+) -> None:
+    output_path = tmp_path / "invalid.parquet"
+    start_utc = datetime(2004, 1, 1, tzinfo=UTC)
+    end_utc = datetime(2005, 1, 1, tzinfo=UTC)
+
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+        materialize_epoch_scope(connection, start_utc, end_utc)
+
+        register_canonical_representatives(connection)
+        register_canonical_quality(connection)
+        register_canonical_dataset(connection)
+
+        connection.sql(query).write_parquet(str(output_path))
+
+        with pytest.raises(ValueError, match="canonical partition"):
+            _ = validate_canonical_partition(
+                connection,
+                output_path,
+                start_utc,
+                end_utc,
+            )

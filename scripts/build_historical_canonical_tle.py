@@ -33,7 +33,7 @@ from typing import cast
 import duckdb
 
 # -----------------------------------------------------------------------------
-# Source Schema
+# Dataset Schema
 # -----------------------------------------------------------------------------
 
 # Expected DuckDB representation of the historical exporter's PyArrow schema.
@@ -67,6 +67,25 @@ EXPECTED_SOURCE_SCHEMA: tuple[tuple[str, str], ...] = (
     ("line1", "VARCHAR"),
     ("line2", "VARCHAR"),
 )
+
+# Canonical observations retain the original source fields, explicit dataset
+# provenance, and descriptive satellite-epoch quality indicators.
+EXPECTED_CANONICAL_SCHEMA: tuple[tuple[str, str], ...] = (
+    *EXPECTED_SOURCE_SCHEMA,
+    ("source_dataset_version", "VARCHAR"),
+    ("source_records_at_epoch", "BIGINT"),
+    ("source_datasets_at_epoch", "BIGINT"),
+    ("source_archive_years_at_epoch", "BIGINT"),
+    ("parsed_orbital_variants_at_epoch", "BIGINT"),
+    ("mean_motion_spread_rev_day", "DOUBLE"),
+    ("nonblank_designators_at_epoch", "BIGINT"),
+    ("parse_failures_at_epoch", "BIGINT"),
+    ("physical_warnings_at_epoch", "BIGINT"),
+    ("valid_checksum_records_at_epoch", "BIGINT"),
+    ("missing_only_checksum_records_at_epoch", "BIGINT"),
+    ("mismatched_checksum_records_at_epoch", "BIGINT"),
+)
+
 
 # -----------------------------------------------------------------------------
 # Data Contracts
@@ -154,6 +173,27 @@ class VerifiedSource:
     manifest_path: Path
     manifest_sha256: str
     parquet_path: Path
+
+
+@dataclass(frozen=True)
+class PartitionMetadata:
+    """
+    Describe a validated canonical Parquet partition.
+
+    Record the UTC epoch interval, source observation accounting, canonical
+    observation count, and exported artifact integrity information.
+
+    The recorded counts describe the canonicalization process rather than
+    scientific eligibility for subsequent experiments.
+    """
+
+    path: Path
+    start_utc: datetime
+    end_utc: datetime
+    input_row_count: int
+    row_count: int
+    parquet_sha256: str
+    parquet_bytes: int
 
 
 # -----------------------------------------------------------------------------
@@ -591,7 +631,7 @@ def validate_source_schema(
 
     if actual_schema != EXPECTED_SOURCE_SCHEMA:
         raise ValueError(
-            f"schema mismatch: {path}; expected {EXPECTED_SOURCE_SCHEMA}, got {actual_schema}"
+            f"canonical partition schema mismatch: {path}; expected ... {EXPECTED_SOURCE_SCHEMA}, got {actual_schema}"
         )
 
 
@@ -936,3 +976,159 @@ def write_canonical_partition(
     )
 
     relation.write_parquet(file_name=str(path), compression="zstd")
+
+
+# -----------------------------------------------------------------------------
+# Canonical Partition Validation
+# -----------------------------------------------------------------------------
+
+
+def validate_canonical_partition(
+    connection: duckdb.DuckDBPyConnection,
+    path: Path,
+    start_utc: datetime,
+    end_utc: datetime,
+) -> PartitionMetadata:
+    """
+    Validate an exported canonical partition against its materialized inputs.
+
+    Require the expected canonical schema, unique satellite-epoch keys, complete
+    observation accounting, valid provenance fields, and observations within the
+    supplied half-open UTC epoch interval.
+
+    Return partition metadata, including the exported artifact's SHA-256 digest
+    and byte size.
+
+    Raise ValueError when validation fails. Require the caller to retain the
+    corresponding canonical input scope until validation completes.
+    """
+
+    relation: duckdb.DuckDBPyRelation = connection.read_parquet(str(path))
+
+    actual_schema: tuple[tuple[str, str], ...] = tuple(
+        zip(
+            relation.columns,
+            (str(dtype) for dtype in relation.types),
+            strict=True,
+        )
+    )
+
+    if actual_schema != EXPECTED_CANONICAL_SCHEMA:
+        raise ValueError(
+            f"canonical partition schema mismatch: {path}; expected {EXPECTED_CANONICAL_SCHEMA}, got {actual_schema}"
+        )
+
+    input_observations: tuple[int, int] | None = connection.execute(
+        query="""--sql
+        SELECT
+            COUNT(*),
+            COUNT(DISTINCT (norad_id, epoch_utc))
+        FROM
+            canonical_input
+        """
+    ).fetchone()
+
+    if input_observations is None:
+        raise ValueError("Failed to retrieve input observation counts.")
+
+    input_row_count, input_distinct_keys = input_observations
+
+    exported_observations: tuple[int, int, int, int] | None = connection.execute(
+        query="""--sql
+        WITH
+            artifact AS (
+                SELECT
+                    *
+                FROM
+                    read_parquet(?)
+            )
+        SELECT
+            COUNT(*),
+            COUNT(DISTINCT (norad_id, epoch_utc)),
+            COALESCE(SUM(source_records_at_epoch), 0),
+            COUNT(*) FILTER(
+                WHERE
+                    source_dataset_version IS NULL
+                    OR source_pair_no IS NULL
+                    OR source_records_at_epoch IS NULL
+                    OR source_records_at_epoch < 1
+                    OR norad_id IS NULL
+                    OR epoch_utc IS NULL
+                    OR epoch_utc < ?
+                    OR epoch_utc >= ?
+            )
+        FROM
+            artifact
+        """,
+        parameters=[str(path), start_utc, end_utc],
+    ).fetchone()
+
+    if exported_observations is None:
+        raise ValueError("Failed to retrieve exported observation counts.")
+
+    row_count, distinct_keys, accounted_sources, invalid_records = exported_observations
+
+    if row_count != input_distinct_keys:
+        raise ValueError(
+            f"canonical partition representative count mismatch: expected {input_distinct_keys}, got {row_count}"
+        )
+
+    if row_count != distinct_keys:
+        raise ValueError(
+            f"canonical partition contains duplicate keys: {row_count} rows, {distinct_keys} distinct keys"
+        )
+
+    if accounted_sources != input_row_count:
+        raise ValueError(
+            f"canonical partition observation accounting mismatch: expected {input_row_count}, got {accounted_sources}"
+        )
+
+    if invalid_records != 0:
+        raise ValueError(
+            f"canonical partition contains {invalid_records} invalid records"
+        )
+
+    mismatch_result: tuple[int, ...] | None = connection.execute(
+        query="""--sql
+        WITH
+            expected AS (
+                SELECT
+                    norad_id,
+                    epoch_utc,
+                    COUNT(*) AS expected_source_records
+                FROM
+                    canonical_input
+                GROUP BY
+                    norad_id,
+                    epoch_utc
+            )
+        SELECT
+            COUNT(*)
+        FROM
+            expected
+            FULL OUTER JOIN read_parquet(?) AS actual USING (norad_id, epoch_utc)
+        WHERE
+            expected.expected_source_records IS DISTINCT FROM actual.source_records_at_epoch
+        """,
+        parameters=[str(path)],
+    ).fetchone()
+
+    if mismatch_result is None:
+        raise RuntimeError("Key reconciliation returned no result.")
+
+    mismatch_count: int = int(mismatch_result[0])
+
+    if mismatch_count != 0:
+        raise ValueError(
+            f"canonical partition key reconciliation failed: {mismatch_count:,} mismatched keys"
+        )
+
+    return PartitionMetadata(
+        path,
+        start_utc,
+        end_utc,
+        input_row_count,
+        row_count,
+        parquet_sha256=sha256_file(path),
+        parquet_bytes=path.stat().st_size,
+    )
