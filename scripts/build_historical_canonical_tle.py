@@ -26,7 +26,7 @@ import hashlib
 import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -1132,3 +1132,66 @@ def validate_canonical_partition(
         parquet_sha256=sha256_file(path),
         parquet_bytes=path.stat().st_size,
     )
+
+
+# -----------------------------------------------------------------------------
+# Canonical Partition Orchestration
+# -----------------------------------------------------------------------------
+
+
+def build_canonical_partitions(
+    connection: duckdb.DuckDBPyConnection,
+    output_directory: Path,
+    first_year: int,
+    last_year: int,
+) -> tuple[PartitionMetadata, ...]:
+    """
+    Build and validate consecutive annual canonical Parquet partitions.
+
+    Process each UTC epoch year independently while retaining access to all
+    registered historical sources.
+
+    Require a valid inclusive year range and a new output directory whose parent
+    already exists. Return validated partition metadata in chronological order.
+
+    Release partition-specific DuckDB objects after each iteration, including
+    when processing fails. Propagate failures without returning a partially
+    validated collection.
+    """
+
+    if first_year < 1:
+        raise ValueError("first_year must be at least 1")
+
+    if last_year < first_year:
+        raise ValueError("last_year must not be less than first_year")
+
+    if last_year > 9998:
+        raise ValueError("last_year must not be greater than 9998")
+
+    output_directory.mkdir(exist_ok=False)
+
+    partition_metadata: list[PartitionMetadata] = []
+
+    for year in range(first_year, last_year + 1):
+        try:
+            start_utc: datetime = datetime(year, month=1, day=1, tzinfo=UTC)
+            end_utc: datetime = datetime(year=year + 1, month=1, day=1, tzinfo=UTC)
+            path = output_directory / f"{year:04d}.parquet"
+
+            materialize_epoch_scope(connection, start_utc, end_utc)
+            register_canonical_representatives(connection)
+            register_canonical_quality(connection)
+            register_canonical_dataset(connection)
+            write_canonical_partition(connection, path)
+            partition_metadata.append(
+                validate_canonical_partition(connection, path, start_utc, end_utc)
+            )
+        finally:
+            _ = connection.execute(query="DROP VIEW IF EXISTS canonical_observations")
+            _ = connection.execute(query="DROP VIEW IF EXISTS canonical_epoch_quality")
+            _ = connection.execute(
+                query="DROP VIEW IF EXISTS canonical_representatives"
+            )
+            _ = connection.execute(query="DROP TABLE IF EXISTS canonical_input")
+
+    return tuple[PartitionMetadata, ...](partition_metadata)

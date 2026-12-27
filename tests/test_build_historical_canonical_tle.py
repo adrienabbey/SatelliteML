@@ -26,6 +26,7 @@ from build_historical_canonical_tle import (
     PartitionMetadata,
     SourceSpec,
     VerifiedSource,
+    build_canonical_partitions,
     load_dataset_manifest,
     load_ingestion_plan,
     materialize_epoch_scope,
@@ -1134,3 +1135,161 @@ def test_validate_invalid_canonical_partition(
                 start_utc,
                 end_utc,
             )
+
+
+def test_build_canonical_partitions(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+) -> None:
+    output_directory = tmp_path / "observations"
+
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+        validate_registered_source_counts(
+            connection,
+            verified_parquet_sources,
+        )
+
+        partitions = build_canonical_partitions(
+            connection,
+            output_directory,
+            first_year=2004,
+            last_year=2005,
+        )
+
+        remaining_objects = connection.execute("""
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_name IN (
+                'canonical_observations',
+                'canonical_epoch_quality',
+                'canonical_representatives',
+                'canonical_input'
+            )
+        """).fetchall()
+
+        assert remaining_objects == []
+
+        # Historical sources must remain registered.
+        assert connection.execute("""
+            SELECT COUNT(*)
+            FROM historical_observations
+        """).fetchone() == (2,)
+
+    assert isinstance(partitions, tuple)
+    assert len(partitions) == 2
+
+    assert partitions[0].path == output_directory / "2004.parquet"
+    assert partitions[0].input_row_count == 2
+    assert partitions[0].row_count == 1
+
+    assert partitions[1].path == output_directory / "2005.parquet"
+    assert partitions[1].input_row_count == 0
+    assert partitions[1].row_count == 0
+
+    assert all(partition.path.is_file() for partition in partitions)
+
+
+@pytest.mark.parametrize(
+    ("first_year", "last_year"),
+    [
+        (2005, 2004),
+        (0, 2004),
+        (9998, 9999),
+    ],
+)
+def test_build_canonical_partitions_invalid_years(
+    tmp_path: Path,
+    first_year: int,
+    last_year: int,
+) -> None:
+    output_directory = tmp_path / "observations"
+
+    with (
+        duckdb.connect() as connection,
+        pytest.raises(ValueError),
+    ):
+        _ = build_canonical_partitions(
+            connection,
+            output_directory,
+            first_year,
+            last_year,
+        )
+
+    assert not output_directory.exists()
+
+
+def test_build_canonical_partitions_existing_directory(
+    tmp_path: Path,
+) -> None:
+    output_directory = tmp_path / "observations"
+    output_directory.mkdir()
+
+    existing_file = output_directory / "2004.parquet"
+    _ = existing_file.write_bytes(b"existing artifact")
+
+    with (
+        duckdb.connect() as connection,
+        pytest.raises(FileExistsError),
+    ):
+        _ = build_canonical_partitions(
+            connection,
+            output_directory,
+            first_year=2004,
+            last_year=2005,
+        )
+
+    assert existing_file.read_bytes() == b"existing artifact"
+
+
+def test_build_canonical_partitions_failure_cleanup(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_validation(
+        _connection: duckdb.DuckDBPyConnection,
+        _path: Path,
+        _start_utc: datetime,
+        _end_utc: datetime,
+    ) -> PartitionMetadata:
+        raise ValueError("synthetic validation failure")
+
+    monkeypatch.setattr(
+        canonical,
+        "validate_canonical_partition",
+        fail_validation,
+    )
+
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="synthetic validation failure",
+        ):
+            _ = build_canonical_partitions(
+                connection,
+                tmp_path / "observations",
+                first_year=2004,
+                last_year=2005,
+            )
+
+        remaining_objects = connection.execute("""
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_name IN (
+                'canonical_observations',
+                'canonical_epoch_quality',
+                'canonical_representatives',
+                'canonical_input'
+            )
+        """).fetchall()
+
+        assert remaining_objects == []
