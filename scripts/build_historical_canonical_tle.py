@@ -213,3 +213,69 @@ def load_dataset_manifest(path: Path) -> DatasetManifest:
         raise ValueError(f"Missing required field: {error}") from error
 
     return dataset_manifest
+
+
+def validate_dataset_manifest(
+    source: SourceSpec,
+    manifest: DatasetManifest,
+    expected_exporter_script_sha256: str,
+) -> None:
+    if manifest.dataset != "space_track_tle":
+        raise ValueError(
+            f"dataset mismatch: expected space_track_tle, got {manifest.dataset}"
+        )
+
+    if source.version != manifest.version:
+        raise ValueError(
+            f"version mismatch: expected {source.version}, got {manifest.version}"
+        )
+
+    if source.year != manifest.archive_year:
+        raise ValueError(
+            f"archive_year mismatch: expected {source.year}, got {manifest.archive_year}"
+        )
+
+    if source.archive_path.name != manifest.source_archive:
+        raise ValueError(
+            f"source_archive path mismatch: expected {source.archive_path.name}, got {manifest.source_archive}"
+        )
+
+    if source.expected_zip_sha256 != manifest.source_archive_sha256:
+        raise ValueError(
+            f"source_archive_sha256 mismatch: expected {source.expected_zip_sha256}, got {manifest.source_archive_sha256}"
+        )
+
+    if source.source_member != manifest.source_member:
+        raise ValueError(
+            f"source_member mismatch: expected {source.source_member}, got {manifest.source_member}"
+        )
+
+    if source.expected_member_sha256 != manifest.source_member_sha256:
+        raise ValueError(
+            f"source_member_sha256 mismatch: expected {source.expected_member_sha256}, got {manifest.source_member_sha256}"
+        )
+
+    if source.expected_pairs != manifest.source_pair_count:
+        raise ValueError(
+            f"source_pair_count mismatch: expected {source.expected_pairs}, got {manifest.source_pair_count}"
+        )
+
+    # NOTE: The ingest code only supports a single quarantine per file currently.
+    expected_quarantines: int = 1 if source.quarantine_pair_no is not None else 0
+
+    if manifest.quarantined_pair_count != expected_quarantines:
+        raise ValueError(
+            f"quarantined_pair_count mismatch: expected {expected_quarantines}, got {manifest.quarantined_pair_count}"
+        )
+
+    expected_rows: int = source.expected_pairs - expected_quarantines
+
+    if manifest.row_count != expected_rows:
+        raise ValueError(
+            f"row_count mismatch: expected {expected_rows}, got {manifest.row_count}"
+        )
+
+    if manifest.exporter_script_sha256 != expected_exporter_script_sha256:
+        raise ValueError(
+            f"exporter_script_sha256 mismatch: expected {expected_exporter_script_sha256}, got {manifest.exporter_script_sha256}"
+        )
