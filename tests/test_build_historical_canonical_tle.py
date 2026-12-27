@@ -27,6 +27,8 @@ from build_historical_canonical_tle import (
     VerifiedSource,
     load_dataset_manifest,
     load_ingestion_plan,
+    materialize_epoch_scope,
+    register_canonical_dataset,
     register_canonical_quality,
     register_canonical_representatives,
     register_historical_sources,
@@ -740,7 +742,7 @@ def test_registered_source_missing_provenance(
 def test_canonical_representative_priorities() -> None:
     with duckdb.connect() as connection:
         _ = connection.execute("""
-            CREATE TEMP TABLE historical_observations (
+            CREATE TEMP TABLE canonical_input (
                 norad_id UINTEGER,
                 epoch_utc TIMESTAMPTZ,
                 orbital_parse_ok BOOLEAN,
@@ -753,7 +755,7 @@ def test_canonical_representative_priorities() -> None:
         """)
 
         _ = connection.execute("""
-            INSERT INTO historical_observations VALUES
+            INSERT INTO canonical_input VALUES
                 (101, '2004-01-01 00:00:00+00', FALSE, FALSE, 0, 'a', 1, 'unparsed'),
                 (101, '2004-01-01 00:00:00+00', TRUE, FALSE, 4, 'b', 1, 'parsed'),
 
@@ -802,7 +804,7 @@ def test_canonical_representative_priorities() -> None:
 def test_canonical_quality_indicators() -> None:
     with duckdb.connect() as connection:
         _ = connection.execute("""
-            CREATE TEMP TABLE historical_observations AS
+            CREATE TEMP TABLE canonical_input AS
             SELECT
                 norad_id,
                 TIMESTAMPTZ '2004-01-01 00:00:00+00' AS epoch_utc,
@@ -857,3 +859,83 @@ def test_canonical_quality_indicators() -> None:
             (2, 1, 1, 1, 0, None, 0, 1, 0, 0, 1, 0),
             (3, 1, 1, 1, 1, 0.0, 1, 0, 0, 1, 0, 0),
         ]
+
+
+def test_materialize_epoch_scope() -> None:
+    with duckdb.connect() as connection:
+        _ = connection.execute("""
+            CREATE TEMP TABLE historical_observations AS
+            SELECT *
+            FROM (
+                VALUES
+                    ('before', TIMESTAMPTZ '2003-12-31 23:59:59.999999+00'),
+                    ('source-a', TIMESTAMPTZ '2004-01-01 00:00:00+00'),
+                    ('source-b', TIMESTAMPTZ '2004-01-01 00:00:00+00'),
+                    ('inside', TIMESTAMPTZ '2004-01-31 23:59:59.999999+00'),
+                    ('after', TIMESTAMPTZ '2004-02-01 00:00:00+00')
+            ) AS observations(source_dataset_version, epoch_utc)
+        """)
+
+        materialize_epoch_scope(
+            connection,
+            datetime(2004, 1, 1, tzinfo=UTC),
+            datetime(2004, 2, 1, tzinfo=UTC),
+        )
+
+        rows = connection.execute("""
+            SELECT source_dataset_version
+            FROM canonical_input
+            ORDER BY source_dataset_version
+        """).fetchall()
+
+        assert rows == [
+            ("inside",),
+            ("source-a",),
+            ("source-b",),
+        ]
+
+
+def test_materialize_invalid_epoch_scope() -> None:
+    with (
+        duckdb.connect() as connection,
+        pytest.raises(ValueError, match="epoch scope"),
+    ):
+        materialize_epoch_scope(
+            connection,
+            datetime(2004, 2, 1, tzinfo=UTC),
+            datetime(2004, 1, 1, tzinfo=UTC),
+        )
+
+
+def test_register_canonical_dataset(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+) -> None:
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        materialize_epoch_scope(
+            connection,
+            datetime(2004, 1, 1, tzinfo=UTC),
+            datetime(2005, 1, 1, tzinfo=UTC),
+        )
+
+        register_canonical_representatives(connection)
+        register_canonical_quality(connection)
+        register_canonical_dataset(connection)
+
+        rows = connection.execute("""
+            SELECT
+                source_dataset_version,
+                source_pair_no,
+                source_records_at_epoch,
+                source_datasets_at_epoch,
+                source_archive_years_at_epoch
+            FROM canonical_observations
+        """).fetchall()
+
+        assert rows == [("space_track_tle_2004_part01_v1", 1, 2, 2, 1)]
+
+        assert len(connection.table("canonical_observations").columns) == 40

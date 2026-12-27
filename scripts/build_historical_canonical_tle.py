@@ -20,12 +20,13 @@ datasets before performing canonical representative selection. Preserve source
 provenance and ensure reproducibility throughout the process.
 """
 
-# cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan executemany
+# cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan executemany nonblank
 
 import hashlib
 import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -628,7 +629,7 @@ def register_historical_sources(
         parquet_paths.append(str(source.parquet_path.resolve()))
 
     _ = connection.execute(
-        query="""
+        query="""--sql
         CREATE TEMP TABLE historical_source_catalog (
             parquet_path VARCHAR PRIMARY KEY,
             source_dataset_version VARCHAR NOT NULL UNIQUE
@@ -637,7 +638,7 @@ def register_historical_sources(
     )
 
     _ = connection.executemany(
-        query="""
+        query="""--sql
         INSERT INTO historical_source_catalog
         VALUES (?, ?)
         """,
@@ -653,7 +654,7 @@ def register_historical_sources(
     _ = relation.create_view(view_name="historical_source_files", replace=False)
 
     _ = connection.execute(
-        query="""
+        query="""--sql
         CREATE TEMP VIEW historical_observations AS
         SELECT
             observations.* EXCLUDE (filename),
@@ -680,7 +681,7 @@ def validate_registered_source_counts(
     rows: list[tuple[str | None, int]] = cast(
         list[tuple[str | None, int]],
         connection.execute(
-            query="""
+            query="""--sql
             SELECT
                 source_dataset_version,
                 COUNT(*)
@@ -723,12 +724,12 @@ def register_canonical_representatives(
     """
 
     _ = connection.execute(
-        query="""
+        query="""--sql
         CREATE TEMP VIEW canonical_representatives AS
         SELECT
             *
         FROM
-            historical_observations
+            canonical_input
         QUALIFY
             ROW_NUMBER() OVER (
                 PARTITION BY
@@ -774,7 +775,7 @@ def register_canonical_quality(
     """
 
     _ = connection.execute(
-        query="""
+        query="""--sql
         CREATE TEMP VIEW canonical_epoch_quality AS
         SELECT
             norad_id,
@@ -831,9 +832,77 @@ def register_canonical_quality(
                     (checksum_flags & 12) <> 0
             ) AS mismatched_checksum_records_at_epoch
         FROM
-            historical_observations
+            canonical_input
         GROUP BY
             norad_id,
             epoch_utc
     """
+    )
+
+
+# -----------------------------------------------------------------------------
+# Canonicalization Scope
+# -----------------------------------------------------------------------------
+
+
+def materialize_epoch_scope(
+    connection: duckdb.DuckDBPyConnection, start_utc: datetime, end_utc: datetime
+) -> None:
+    """
+    Materialize source observations within a half-open UTC epoch interval.
+
+    Include competing observations from every registered source archive. Require
+    UTC-aware bounds and an interval of positive duration.
+
+    Materialize only the bounded input population, without canonicalizing or
+    applying scientific eligibility criteria.
+    """
+
+    if start_utc.utcoffset() != timedelta(days=0):
+        raise ValueError("epoch scope error: start_utc must be in UTC time")
+    if end_utc.utcoffset() != timedelta(days=0):
+        raise ValueError("epoch scope error: end_utc must be in UTC time")
+    if start_utc > end_utc:
+        raise ValueError("epoch scope error: start_utc must not be after end_utc")
+
+    _ = connection.execute(
+        query="""--sql
+        CREATE TEMP TABLE canonical_input AS
+        SELECT
+            *
+        FROM
+            historical_observations
+        WHERE
+            epoch_utc >= ?
+            AND epoch_utc < ?
+        """,
+        parameters=[start_utc, end_utc],
+    )
+
+
+# -----------------------------------------------------------------------------
+# Canonical Dataset Assembly
+# -----------------------------------------------------------------------------
+
+
+def register_canonical_dataset(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    """
+    Combine provisional representatives with group-level quality indicators.
+
+    Preserve all representative fields and attach the corresponding descriptive
+    indicators for each exact satellite-epoch key.
+    """
+
+    _ = connection.execute(
+        query="""--sql
+        CREATE TEMP VIEW canonical_observations AS
+        SELECT
+            representatives.*,
+            quality.* EXCLUDE (norad_id, epoch_utc)
+        FROM
+            canonical_representatives AS representatives
+            LEFT JOIN canonical_epoch_quality AS quality USING (norad_id, epoch_utc)
+        """
     )
