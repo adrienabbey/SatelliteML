@@ -1,5 +1,7 @@
 """Tests for the comprehensive historical TLE canonical generator."""
 
+# cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan executemany TIMESTAMPTZ unphysical
+
 import hashlib
 import json
 import sys
@@ -25,6 +27,7 @@ from build_historical_canonical_tle import (
     VerifiedSource,
     load_dataset_manifest,
     load_ingestion_plan,
+    register_canonical_representatives,
     register_historical_sources,
     validate_dataset_manifest,
     validate_registered_source_counts,
@@ -731,3 +734,65 @@ def test_registered_source_missing_provenance(
                 connection,
                 verified_parquet_sources,
             )
+
+
+def test_canonical_representative_priorities() -> None:
+    with duckdb.connect() as connection:
+        _ = connection.execute("""
+            CREATE TEMP TABLE historical_observations (
+                norad_id UINTEGER,
+                epoch_utc TIMESTAMPTZ,
+                orbital_parse_ok BOOLEAN,
+                orbital_physical_ok BOOLEAN,
+                checksum_flags UTINYINT,
+                source_dataset_version VARCHAR,
+                source_pair_no UBIGINT,
+                line1 VARCHAR
+            )
+        """)
+
+        _ = connection.execute("""
+            INSERT INTO historical_observations VALUES
+                (101, '2004-01-01 00:00:00+00', FALSE, FALSE, 0, 'a', 1, 'unparsed'),
+                (101, '2004-01-01 00:00:00+00', TRUE, FALSE, 4, 'b', 1, 'parsed'),
+
+                (102, '2004-01-01 00:00:00+00', TRUE, FALSE, 0, 'a', 2, 'unphysical'),
+                (102, '2004-01-01 00:00:00+00', TRUE, TRUE, 4, 'b', 2, 'physical'),
+
+                (103, '2004-01-01 00:00:00+00', TRUE, TRUE, 3, 'a', 3, 'missing'),
+                (103, '2004-01-01 00:00:00+00', TRUE, TRUE, 4, 'a', 4, 'mismatch'),
+                (103, '2004-01-01 00:00:00+00', TRUE, TRUE, 0, 'b', 3, 'valid'),
+
+                (104, '2004-01-01 00:00:00+00', TRUE, TRUE, 6, 'a', 5, 'mixed'),
+                (104, '2004-01-01 00:00:00+00', TRUE, TRUE, 3, 'b', 4, 'missing'),
+
+                (105, '2004-01-01 00:00:00+00', TRUE, TRUE, 0, 'b', 5, 'source-b'),
+                (105, '2004-01-01 00:00:00+00', TRUE, TRUE, 0, 'a', 7, 'pair-7'),
+                (105, '2004-01-01 00:00:00+00', TRUE, TRUE, 0, 'a', 6, 'pair-6'),
+
+                (106, '2004-01-01 00:00:00+00', FALSE, FALSE, 4, 'b', 6, 'unresolved-b'),
+                (106, '2004-01-01 00:00:00+00', FALSE, FALSE, 4, 'a', 8, 'unresolved-a'),
+                (106, '2004-01-01 00:00:00.000864+00', FALSE, FALSE, 4, 'a', 9, 'nearby')
+        """)
+
+        register_canonical_representatives(connection)
+
+        rows = connection.execute("""
+            SELECT
+                norad_id,
+                source_dataset_version,
+                source_pair_no,
+                line1
+            FROM canonical_representatives
+            ORDER BY norad_id, epoch_utc
+        """).fetchall()
+
+        assert rows == [
+            (101, "b", 1, "parsed"),
+            (102, "b", 2, "physical"),
+            (103, "b", 3, "valid"),
+            (104, "b", 4, "missing"),
+            (105, "a", 6, "pair-6"),
+            (106, "a", 8, "unresolved-a"),
+            (106, "a", 9, "nearby"),
+        ]

@@ -698,3 +698,41 @@ def validate_registered_source_counts(
         raise ValueError(
             f"registered source counts mismatch: expected {expected_counts}, got {actual_counts}"
         )
+
+
+# -----------------------------------------------------------------------------
+# Canonical Representative Selection
+# -----------------------------------------------------------------------------
+
+
+def register_canonical_representatives(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    """
+    Register one provisional representative per exact satellite-epoch key.
+
+    Apply deterministic parsing, physical-range, checksum, and source-identity
+    priorities while preserving every field of the selected source observation.
+
+    Do not collapse distinct epochs, exclude experiment-specific populations,
+    or infer publication chronology or orbital accuracy.
+    """
+
+    _ = connection.execute("""
+        CREATE TEMP VIEW canonical_representatives AS
+        SELECT *
+        FROM historical_observations
+        QUALIFY ROW_NUMBER() OVER (
+            PARTITION BY norad_id, epoch_utc
+            ORDER BY
+                CASE WHEN orbital_parse_ok THEN 0 ELSE 1 END,
+                CASE WHEN orbital_physical_ok THEN 0 ELSE 1 END,
+                CASE
+                    WHEN checksum_flags = 0 THEN 0
+                    WHEN checksum_flags IN (1, 2, 3) THEN 1
+                    ELSE 2
+                END,
+                source_dataset_version,
+                source_pair_no
+        ) = 1
+    """)
