@@ -8,11 +8,15 @@ from dataclasses import FrozenInstanceError
 from pathlib import Path
 from typing import TypedDict
 
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import build_historical_canonical_tle as canonical
+import export_tle as tle
 from build_historical_canonical_tle import (
     DatasetManifest,
     IngestionPlan,
@@ -21,6 +25,7 @@ from build_historical_canonical_tle import (
     load_dataset_manifest,
     load_ingestion_plan,
     validate_dataset_manifest,
+    validate_source_schema,
     verify_source,
     verify_sources,
 )
@@ -517,3 +522,40 @@ def test_verify_sources_respects_worker_count(
     )
 
     assert observed_workers == [3]
+
+
+def test_validate_source_schema(tmp_path: Path) -> None:
+    path = tmp_path / "valid.parquet"
+
+    table = pa.Table.from_pylist([], schema=tle.SCHEMA)
+    pq.write_table(table, path)  # pyright: ignore[reportUnknownMemberType]
+
+    with duckdb.connect() as connection:
+        validate_source_schema(connection, path)
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        tle.SCHEMA.remove(tle.SCHEMA.get_field_index("line1")),
+        tle.SCHEMA.set(
+            tle.SCHEMA.get_field_index("norad_id"),
+            pa.field("norad_id", pa.int64()),
+        ),
+        pa.schema(list(reversed(tle.SCHEMA))),
+    ],
+)
+def test_validate_source_schema_mismatch(
+    tmp_path: Path,
+    schema: pa.Schema,
+) -> None:
+    path = tmp_path / "invalid.parquet"
+
+    table = pa.Table.from_pylist([], schema=schema)
+    pq.write_table(table, path)  # pyright: ignore[reportUnknownMemberType]
+
+    with (
+        duckdb.connect() as connection,
+        pytest.raises(ValueError, match="schema mismatch"),
+    ):
+        validate_source_schema(connection, path)

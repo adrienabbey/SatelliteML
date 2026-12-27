@@ -27,6 +27,44 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+import duckdb
+
+# -----------------------------------------------------------------------------
+# Source Schema
+# -----------------------------------------------------------------------------
+
+# Expected DuckDB representation of the historical exporter's PyArrow schema.
+EXPECTED_SOURCE_SCHEMA: tuple[tuple[str, str], ...] = (
+    ("source_pair_no", "UBIGINT"),
+    ("archive_year", "USMALLINT"),
+    ("source_line1_no", "UBIGINT"),
+    ("source_line2_no", "UBIGINT"),
+    ("normalization_flags", "UTINYINT"),
+    ("norad_id", "UINTEGER"),
+    ("epoch_utc", "TIMESTAMP WITH TIME ZONE"),
+    ("available_at_utc", "TIMESTAMP WITH TIME ZONE"),
+    ("classification", "VARCHAR"),
+    ("international_designator", "VARCHAR"),
+    ("mean_motion_dot_half_rev_day2", "DOUBLE"),
+    ("mean_motion_ddot_sixth_rev_day3", "DOUBLE"),
+    ("bstar", "DOUBLE"),
+    ("ephemeris_type", "UTINYINT"),
+    ("element_set_number", "USMALLINT"),
+    ("inclination_deg", "DOUBLE"),
+    ("raan_deg", "DOUBLE"),
+    ("eccentricity", "DOUBLE"),
+    ("arg_perigee_deg", "DOUBLE"),
+    ("mean_anomaly_deg", "DOUBLE"),
+    ("mean_motion_rev_day", "DOUBLE"),
+    ("rev_number_at_epoch", "UINTEGER"),
+    ("orbital_parse_ok", "BOOLEAN"),
+    ("orbital_physical_ok", "BOOLEAN"),
+    ("orbital_parse_error", "VARCHAR"),
+    ("checksum_flags", "UTINYINT"),
+    ("line1", "VARCHAR"),
+    ("line2", "VARCHAR"),
+)
+
 # -----------------------------------------------------------------------------
 # Data Contracts
 # -----------------------------------------------------------------------------
@@ -491,15 +529,6 @@ def verify_sources(
 
     Require at least one worker and propagate verification failures without
     returning a partially verified collection.
-
-    1. Reject worker counts below one with a ValueError containing workers.
-    2. Create a ThreadPoolExecutor with the requested number of workers.
-    3. Iterate through plan.archives, submitting verify_source() for each
-       source.
-    4. Store the returned futures in a list.
-    5. After submitting all tasks, retrieve their results in the original
-       submission order.
-    6. Return the results as a tuple.
     """
 
     if workers < 1:
@@ -524,3 +553,40 @@ def verify_sources(
             results.append(result)
 
     return tuple[VerifiedSource, ...](results)
+
+
+# -----------------------------------------------------------------------------
+# Parquet Schema Validation
+# -----------------------------------------------------------------------------
+
+
+def validate_source_schema(
+    connection: duckdb.DuckDBPyConnection,
+    path: Path,
+) -> None:
+    """
+    Validate a source Parquet schema against the historical export contract.
+
+    Require the expected column names, types, and ordering before combining
+    independently exported datasets.
+
+    Raise ValueError when the schema differs from expectations. DuckDB file
+    access errors propagate to the caller.
+
+    Does not validate individual observation values.
+    """
+
+    relation: duckdb.DuckDBPyRelation = connection.read_parquet(str(path))
+
+    actual_schema: tuple[tuple[str, str], ...] = tuple(
+        zip(
+            relation.columns,
+            (str(dtype) for dtype in relation.types),
+            strict=True,
+        )
+    )
+
+    if actual_schema != EXPECTED_SOURCE_SCHEMA:
+        raise ValueError(
+            f"schema mismatch: {path}; expected {EXPECTED_SOURCE_SCHEMA}, got {actual_schema}"
+        )
