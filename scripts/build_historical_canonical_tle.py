@@ -1,11 +1,48 @@
+# Project: SatelliteML
+#
+# Author: Adrien Abbey
+#
+# Institution: Wright State University
+#
+# AI Assistance
+#
+# Developed through researcher-led implementation with AI assistance in software
+# design, implementation, testing, technical review, and documentation. The
+# researchers retain responsibility for validation, methodological decisions,
+# and scientific conclusions.
+#
+# See docs/ai-usage.md for the project's AI usage and accountability policy.
+
+"""Build the comprehensive historical Space-Track TLE canonical dataset.
+
+Reconcile historical ingestion plans, dataset manifests, and exported Parquet
+datasets before performing canonical representative selection. Preserve source
+provenance and ensure reproducibility throughout the process.
+"""
+
 import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+# -----------------------------------------------------------------------------
+# Data Contracts
+# -----------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class SourceSpec:
+    """
+    Describe an expected source archive from the ingestion plan.
+
+    The archive year identifies the source collection rather than the epoch year
+    of its observations. The expected pair count includes any designated
+    quarantine.
+
+    The current exporter supports at most one explicitly quarantined pair per
+    source archive.
+    """
+
     version: str
     year: int
     part: int | None
@@ -19,6 +56,13 @@ class SourceSpec:
 
 @dataclass(frozen=True)
 class IngestionPlan:
+    """
+    Describe the expected inputs to a historical TLE ingestion run.
+
+    Records the repository revision, exporter identity, and collection of source
+    specifications against which the exported datasets will be validated.
+    """
+
     git_revision: str
     exporter_script_sha256: str
     archives: tuple[SourceSpec, ...]
@@ -40,7 +84,14 @@ class DatasetManifest:
     exporter_script_sha256: str
 
 
+# -----------------------------------------------------------------------------
+# JSON Type Validation
+# -----------------------------------------------------------------------------
+
+
 def require_string(value: object, field: str) -> str:
+    """Require a string value, raising TypeError otherwise."""
+
     if not isinstance(value, str):
         raise TypeError(f"{field} must be a string")
 
@@ -48,6 +99,13 @@ def require_string(value: object, field: str) -> str:
 
 
 def require_int(value: object, field: str) -> int:
+    """
+    Require an integer value, raising TypeError otherwise.
+
+    Boolean values are explicitly rejected despite bool being a subclass of int
+    in Python.
+    """
+
     if not isinstance(value, int) or isinstance(value, bool):
         raise TypeError(f"{field} must be an int")
 
@@ -55,6 +113,8 @@ def require_int(value: object, field: str) -> int:
 
 
 def require_optional_int(value: object, field: str) -> int | None:
+    """Require an integer or None, raising TypeError otherwise."""
+
     if value is None:
         return None
 
@@ -62,6 +122,12 @@ def require_optional_int(value: object, field: str) -> int | None:
 
 
 def require_json_object(value: object, field: str) -> dict[str, object]:
+    """
+    Require a JSON object without validating its individual values.
+
+    Raises TypeError if the supplied value is not a dictionary.
+    """
+
     if not isinstance(value, dict):
         raise TypeError(f"{field} must be a JSON object")
 
@@ -69,20 +135,35 @@ def require_json_object(value: object, field: str) -> dict[str, object]:
 
 
 def require_json_array(value: object, field: str) -> list[object]:
+    """
+    Require a JSON array without validating its individual elements.
+
+    Raises TypeError if the supplied value is not a list.
+    """
+
     if not isinstance(value, list):
         raise TypeError(f"{field} must be a JSON array")
 
     return cast(list[object], value)
 
 
+# -----------------------------------------------------------------------------
+# Metadata Loading
+# -----------------------------------------------------------------------------
+
+
 def load_ingestion_plan(path: Path) -> IngestionPlan:
     """
-    1. Read the JSON file.
-    2. Extract the relevant top-level fields.
-    3. Convert each archive entry into a SourceSpec.
-    4. Convert the collection of source specifications into a tuple.
-    5. Reject an empty archive collection or duplicate dataset versions.
-    6. Return an IngestionPlan instance.
+    Load and validate an ingestion plan from a JSON file.
+
+    Convert the source specifications into immutable objects, requiring all
+    necessary metadata fields, unique dataset versions, and at least one source
+    archive.
+
+    Raises TypeError for incompatible field types and ValueError for missing
+    fields or violated structural constraints.
+
+    Does not verify the referenced source archives or their contents.
     """
 
     with path.open("r", encoding="utf-8") as file:
@@ -162,11 +243,16 @@ def load_ingestion_plan(path: Path) -> IngestionPlan:
 
 def load_dataset_manifest(path: Path) -> DatasetManifest:
     """
-    1. Open and deserialize the JSON file.
-    2. Validate that the top-level object is a dictionary.
-    3. Extract and validate the required fields using your existing helper functions.
-    4. Construct and return a DatasetManifest.
-    5. Convert missing-field KeyError exceptions into informative ValueError exceptions, as before.
+    Load and validate an exported dataset manifest from a JSON file.
+
+    Extract the metadata required for canonicalization from the manifest
+    produced by export_tle.py. Additional manifest fields are ignored.
+
+    Raises TypeError for incompatible field types and ValueError for missing
+    required fields.
+
+    Does not verify agreement with the ingestion plan or the integrity of the
+    exported dataset.
     """
 
     with path.open("r", encoding="utf-8") as file:
@@ -215,11 +301,31 @@ def load_dataset_manifest(path: Path) -> DatasetManifest:
     return dataset_manifest
 
 
+# -----------------------------------------------------------------------------
+# Metadata Reconciliation
+# -----------------------------------------------------------------------------
+
+
 def validate_dataset_manifest(
     source: SourceSpec,
     manifest: DatasetManifest,
     expected_exporter_script_sha256: str,
 ) -> None:
+    """
+    Reconcile an exported dataset manifest against the ingestion plan.
+
+    Validate dataset identity, source provenance, exporter identity, and
+    observation accounting against independently established expectations.
+
+    Every source pair must correspond to either an exported observation or an
+    explicitly quarantined pair.
+
+    Raises ValueError when reported metadata disagrees with expectations.
+
+    Does not independently verify file hashes, Parquet contents, or individual
+    quarantined records.
+    """
+
     if manifest.dataset != "space_track_tle":
         raise ValueError(
             f"dataset mismatch: expected space_track_tle, got {manifest.dataset}"
@@ -260,7 +366,9 @@ def validate_dataset_manifest(
             f"source_pair_count mismatch: expected {source.expected_pairs}, got {manifest.source_pair_count}"
         )
 
-    # NOTE: The ingest code only supports a single quarantine per file currently.
+    # The historical exporter supports at most one designated quarantine per
+    # source archive. This is an implementation constraint rather than a general
+    # assumption about source data quality.
     expected_quarantines: int = 1 if source.quarantine_pair_no is not None else 0
 
     if manifest.quarantined_pair_count != expected_quarantines:
@@ -268,6 +376,8 @@ def validate_dataset_manifest(
             f"quarantined_pair_count mismatch: expected {expected_quarantines}, got {manifest.quarantined_pair_count}"
         )
 
+    # Each source pair produces exactly one exported observation unless
+    # explicitly quarantined.
     expected_rows: int = source.expected_pairs - expected_quarantines
 
     if manifest.row_count != expected_rows:
