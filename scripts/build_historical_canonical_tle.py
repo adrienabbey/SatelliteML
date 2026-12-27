@@ -20,6 +20,7 @@ datasets before performing canonical representative selection. Preserve source
 provenance and ensure reproducibility throughout the process.
 """
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,16 @@ class IngestionPlan:
 
 @dataclass(frozen=True)
 class DatasetManifest:
+    """
+    Describe the recorded export metadata for a source dataset.
+
+    The source pair count includes explicitly quarantined pairs, whereas the row
+    count represents exported observations.
+
+    Recorded hashes describe the artifacts at export time and must be
+    independently verified before use.
+    """
+
     dataset: str
     version: str
     archive_year: int
@@ -82,6 +93,25 @@ class DatasetManifest:
     row_count: int
     parquet_sha256: str
     exporter_script_sha256: str
+
+
+@dataclass(frozen=True)
+class VerifiedSource:
+    """
+    Represent a source dataset that has passed metadata and integrity checks.
+
+    Retain the source specification, export manifest, artifact locations, and
+    manifest digest for reproducible downstream processing.
+
+    Verification does not establish scientific suitability or validate
+    individual Parquet observations.
+    """
+
+    source: SourceSpec
+    manifest: DatasetManifest
+    manifest_path: Path
+    manifest_sha256: str
+    parquet_path: Path
 
 
 # -----------------------------------------------------------------------------
@@ -389,3 +419,56 @@ def validate_dataset_manifest(
         raise ValueError(
             f"exporter_script_sha256 mismatch: expected {expected_exporter_script_sha256}, got {manifest.exporter_script_sha256}"
         )
+
+
+def sha256_file(path: Path) -> str:
+    """Calculate a file's SHA-256 digest as a hexadecimal string."""
+
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+# -----------------------------------------------------------------------------
+# Source Integrity Verification
+# -----------------------------------------------------------------------------
+
+
+def verify_source(
+    source: SourceSpec,
+    datasets_root: Path,
+    expected_exporter_script_sha256: str,
+) -> VerifiedSource:
+    """
+    Verify an exported source dataset against its ingestion specification.
+
+    Reconcile the dataset manifest with the ingestion plan and verify the
+    Parquet file against its recorded SHA-256 digest. Retain the manifest digest
+    and source provenance for subsequent canonicalization.
+
+    Raises ValueError for missing required metadata or verification failures and
+    TypeError for incompatible metadata types. Filesystem errors propagate to
+    the caller.
+
+    Does not reverify original source archives or validate Parquet schemas and
+    individual observations.
+    """
+
+    dataset_directory: Path = datasets_root / source.version
+
+    manifest_path: Path = dataset_directory / "manifest.json"
+    parquet_path: Path = dataset_directory / "observations.parquet"
+
+    manifest: DatasetManifest = load_dataset_manifest(path=manifest_path)
+    manifest_sha256: str = sha256_file(path=manifest_path)
+
+    validate_dataset_manifest(source, manifest, expected_exporter_script_sha256)
+
+    observations_sha256: str = sha256_file(path=parquet_path)
+    if observations_sha256 != manifest.parquet_sha256:
+        raise ValueError(
+            f"parquet_sha256 mismatch: expected {manifest.parquet_sha256}, got {observations_sha256}"
+        )
+
+    return VerifiedSource(
+        source, manifest, manifest_path, manifest_sha256, parquet_path
+    )

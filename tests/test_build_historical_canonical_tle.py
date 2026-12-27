@@ -1,5 +1,6 @@
 """Tests for the comprehensive historical TLE canonical generator."""
 
+import hashlib
 import json
 import sys
 from dataclasses import FrozenInstanceError
@@ -14,8 +15,10 @@ from build_historical_canonical_tle import (
     DatasetManifest,
     IngestionPlan,
     SourceSpec,
+    VerifiedSource,
     load_dataset_manifest,
     load_ingestion_plan,
+    verify_source,
 )
 
 
@@ -251,3 +254,80 @@ def test_manifest_invalid_root(tmp_path: Path) -> None:
 def test_manifest_missing_file(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         _ = load_dataset_manifest(tmp_path / "nonexistent.json")
+
+
+@pytest.fixture
+def sample_export(
+    tmp_path: Path,
+    sample_manifest: dict[str, object],
+) -> Path:
+    dataset_dir = tmp_path / "space_track_tle_2004_part01_v1"
+    dataset_dir.mkdir()
+
+    payload = b"simulated parquet file contents"
+
+    _ = (dataset_dir / "observations.parquet").write_bytes(payload)
+
+    sample_manifest["parquet_sha256"] = hashlib.sha256(payload).hexdigest()
+
+    _ = write_manifest(dataset_dir, sample_manifest)
+
+    return dataset_dir
+
+
+def test_verify_source(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_export: Path,
+) -> None:
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+    verified = verify_source(
+        plan.archives[0],
+        tmp_path,
+        plan.exporter_script_sha256,
+    )
+
+    assert isinstance(verified, VerifiedSource)
+    assert verified.source == plan.archives[0]
+    assert verified.manifest_path == sample_export / "manifest.json"
+    assert verified.parquet_path == sample_export / "observations.parquet"
+    assert verified.manifest.row_count == 100
+    assert (
+        verified.manifest_sha256
+        == hashlib.sha256(verified.manifest_path.read_bytes()).hexdigest()
+    )
+
+
+def test_verify_source_hash_mismatch(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_export: Path,
+) -> None:
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+    _ = (sample_export / "observations.parquet").write_bytes(b"modified contents")
+
+    with pytest.raises(ValueError, match="parquet_sha256"):
+        _ = verify_source(
+            plan.archives[0],
+            tmp_path,
+            plan.exporter_script_sha256,
+        )
+
+
+def test_verify_source_missing_parquet(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_export: Path,
+) -> None:
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+    (sample_export / "observations.parquet").unlink()
+
+    with pytest.raises(FileNotFoundError):
+        _ = verify_source(
+            plan.archives[0],
+            tmp_path,
+            plan.exporter_script_sha256,
+        )
