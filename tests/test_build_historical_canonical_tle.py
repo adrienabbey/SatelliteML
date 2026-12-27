@@ -27,6 +27,7 @@ from build_historical_canonical_tle import (
     VerifiedSource,
     load_dataset_manifest,
     load_ingestion_plan,
+    register_canonical_quality,
     register_canonical_representatives,
     register_historical_sources,
     validate_dataset_manifest,
@@ -795,4 +796,64 @@ def test_canonical_representative_priorities() -> None:
             (105, "a", 6, "pair-6"),
             (106, "a", 8, "unresolved-a"),
             (106, "a", 9, "nearby"),
+        ]
+
+
+def test_canonical_quality_indicators() -> None:
+    with duckdb.connect() as connection:
+        _ = connection.execute("""
+            CREATE TEMP TABLE historical_observations AS
+            SELECT
+                norad_id,
+                TIMESTAMPTZ '2004-01-01 00:00:00+00' AS epoch_utc,
+                archive_year,
+                source_dataset_version,
+                orbital_parse_ok,
+                orbital_physical_ok,
+                checksum_flags,
+                international_designator,
+                mean_motion_rev_day::DOUBLE AS mean_motion_rev_day,
+                bstar::DOUBLE AS bstar,
+                53.0::DOUBLE AS inclination_deg,
+                100.0::DOUBLE AS raan_deg,
+                0.001::DOUBLE AS eccentricity,
+                20.0::DOUBLE AS arg_perigee_deg,
+                30.0::DOUBLE AS mean_anomaly_deg,
+                0.01::DOUBLE AS mean_motion_dot_half_rev_day2,
+                0.0::DOUBLE AS mean_motion_ddot_sixth_rev_day3,
+                0 AS ephemeris_type
+            FROM (
+                VALUES
+                    (1, 2004, 'a', TRUE, TRUE, 0, '2004-001A', 15.0, 0.0001),
+                    (1, 2004, 'a', TRUE, TRUE, 3, '2004-001A', 15.0, 0.0001),
+                    (1, 2005, 'b', TRUE, FALSE, 6, '2004-002B', 15.5, 0.0001),
+                    (1, 2005, 'b', FALSE, FALSE, 4, '', NULL, NULL),
+                    (1, 2005, 'b', TRUE, TRUE, 0, ' 2004-001A ', 15.0, 0.0002),
+                    (2, 2004, 'a', FALSE, FALSE, 1, '', NULL, NULL),
+                    (3, 2004, 'a', TRUE, TRUE, 0, '2004-003A', 15.0, 0.0001)
+            ) AS input(
+                norad_id,
+                archive_year,
+                source_dataset_version,
+                orbital_parse_ok,
+                orbital_physical_ok,
+                checksum_flags,
+                international_designator,
+                mean_motion_rev_day,
+                bstar
+            )
+        """)
+
+        register_canonical_quality(connection)
+
+        rows = connection.execute("""
+            SELECT * EXCLUDE (epoch_utc)
+            FROM canonical_epoch_quality
+            ORDER BY norad_id
+        """).fetchall()
+
+        assert rows == [
+            (1, 5, 2, 2, 3, 0.5, 2, 1, 1, 2, 1, 2),
+            (2, 1, 1, 1, 0, None, 0, 1, 0, 0, 1, 0),
+            (3, 1, 1, 1, 1, 0.0, 1, 0, 0, 1, 0, 0),
         ]

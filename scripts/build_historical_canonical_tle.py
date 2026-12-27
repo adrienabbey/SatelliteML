@@ -658,9 +658,9 @@ def register_historical_sources(
         SELECT
             observations.* EXCLUDE (filename),
             catalog.source_dataset_version
-        FROM historical_source_files AS observations
-        LEFT JOIN historical_source_catalog AS catalog
-            ON observations.filename = catalog.parquet_path
+        FROM
+            historical_source_files AS observations
+            LEFT JOIN historical_source_catalog AS catalog ON observations.filename = catalog.parquet_path
     """
     )
 
@@ -679,13 +679,17 @@ def validate_registered_source_counts(
 
     rows: list[tuple[str | None, int]] = cast(
         list[tuple[str | None, int]],
-        connection.execute("""
+        connection.execute(
+            query="""
             SELECT
                 source_dataset_version,
                 COUNT(*)
-            FROM historical_observations
-            GROUP BY source_dataset_version
-        """).fetchall(),
+            FROM
+                historical_observations
+            GROUP BY
+                source_dataset_version
+        """
+        ).fetchall(),
     )
 
     actual_counts: dict[str | None, int] = dict[str | None, int](rows)
@@ -714,25 +718,122 @@ def register_canonical_representatives(
     Apply deterministic parsing, physical-range, checksum, and source-identity
     priorities while preserving every field of the selected source observation.
 
-    Do not collapse distinct epochs, exclude experiment-specific populations,
-    or infer publication chronology or orbital accuracy.
+    Do not collapse distinct epochs, exclude experiment-specific populations, or
+    infer publication chronology or orbital accuracy.
     """
 
-    _ = connection.execute("""
+    _ = connection.execute(
+        query="""
         CREATE TEMP VIEW canonical_representatives AS
-        SELECT *
-        FROM historical_observations
-        QUALIFY ROW_NUMBER() OVER (
-            PARTITION BY norad_id, epoch_utc
-            ORDER BY
-                CASE WHEN orbital_parse_ok THEN 0 ELSE 1 END,
-                CASE WHEN orbital_physical_ok THEN 0 ELSE 1 END,
-                CASE
-                    WHEN checksum_flags = 0 THEN 0
-                    WHEN checksum_flags IN (1, 2, 3) THEN 1
-                    ELSE 2
-                END,
-                source_dataset_version,
-                source_pair_no
-        ) = 1
-    """)
+        SELECT
+            *
+        FROM
+            historical_observations
+        QUALIFY
+            ROW_NUMBER() OVER (
+                PARTITION BY
+                    norad_id,
+                    epoch_utc
+                ORDER BY
+                    CASE
+                        WHEN orbital_parse_ok THEN 0
+                        ELSE 1
+                    END,
+                    CASE
+                        WHEN orbital_physical_ok THEN 0
+                        ELSE 1
+                    END,
+                    CASE
+                        WHEN checksum_flags = 0 THEN 0
+                        WHEN checksum_flags IN (1, 2, 3) THEN 1
+                        ELSE 2
+                    END,
+                    source_dataset_version,
+                    source_pair_no
+            ) = 1
+    """
+    )
+
+
+# -----------------------------------------------------------------------------
+# Canonical Quality Indicators
+# -----------------------------------------------------------------------------
+
+
+def register_canonical_quality(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    """
+    Register descriptive quality indicators for each exact satellite-epoch key.
+
+    Aggregate all source observations, including those not selected as canonical
+    representatives.
+
+    Preserve uncertainty and disagreement without imposing scientific
+    eligibility thresholds or excluding observations.
+    """
+
+    _ = connection.execute(
+        query="""
+        CREATE TEMP VIEW canonical_epoch_quality AS
+        SELECT
+            norad_id,
+            epoch_utc,
+            COUNT(*) AS source_records_at_epoch,
+            COUNT(DISTINCT source_dataset_version) AS source_datasets_at_epoch,
+            COUNT(DISTINCT archive_year) AS source_archive_years_at_epoch,
+            COUNT(
+                DISTINCT (
+                    inclination_deg,
+                    raan_deg,
+                    eccentricity,
+                    arg_perigee_deg,
+                    mean_anomaly_deg,
+                    mean_motion_rev_day,
+                    bstar,
+                    mean_motion_dot_half_rev_day2,
+                    mean_motion_ddot_sixth_rev_day3,
+                    ephemeris_type
+                )
+            ) FILTER(
+                WHERE
+                    orbital_parse_ok
+            ) AS parsed_orbital_variants_at_epoch,
+            MAX(mean_motion_rev_day) FILTER(
+                WHERE
+                    orbital_parse_ok
+            ) - MIN(mean_motion_rev_day) FILTER(
+                WHERE
+                    orbital_parse_ok
+            ) AS mean_motion_spread_rev_day,
+            COUNT(
+                DISTINCT NULLIF(TRIM(international_designator), '')
+            ) AS nonblank_designators_at_epoch,
+            COUNT(*) FILTER(
+                WHERE
+                    NOT orbital_parse_ok
+            ) AS parse_failures_at_epoch,
+            COUNT(*) FILTER(
+                WHERE
+                    orbital_parse_ok
+                    AND NOT orbital_physical_ok
+            ) AS physical_warnings_at_epoch,
+            COUNT(*) FILTER(
+                WHERE
+                    checksum_flags = 0
+            ) AS valid_checksum_records_at_epoch,
+            COUNT(*) FILTER(
+                WHERE
+                    checksum_flags IN (1, 2, 3)
+            ) AS missing_only_checksum_records_at_epoch,
+            COUNT(*) FILTER(
+                WHERE
+                    (checksum_flags & 12) <> 0
+            ) AS mismatched_checksum_records_at_epoch
+        FROM
+            historical_observations
+        GROUP BY
+            norad_id,
+            epoch_utc
+    """
+    )
