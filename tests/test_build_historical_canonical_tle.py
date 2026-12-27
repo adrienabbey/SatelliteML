@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from typing import TypedDict
@@ -11,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+import build_historical_canonical_tle as canonical
 from build_historical_canonical_tle import (
     DatasetManifest,
     IngestionPlan,
@@ -18,7 +20,9 @@ from build_historical_canonical_tle import (
     VerifiedSource,
     load_dataset_manifest,
     load_ingestion_plan,
+    validate_dataset_manifest,
     verify_source,
+    verify_sources,
 )
 
 
@@ -331,3 +335,185 @@ def test_verify_source_missing_parquet(
             tmp_path,
             plan.exporter_script_sha256,
         )
+
+
+@pytest.fixture
+def sample_collection(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_export: Path,
+    sample_manifest: dict[str, object],
+) -> IngestionPlan:
+    version = "space_track_tle_2005_v1"
+
+    second_archive: dict[str, object] = {
+        **sample_plan["archives"][0],
+        "version": version,
+        "year": 2005,
+        "part": None,
+        "archive_path": "/sources/tle2005.txt.zip",
+        "source_member": "tle2005.txt",
+    }
+
+    # Intentionally use nonchronological ingestion plan order.
+    sample_plan["archives"].insert(0, second_archive)
+
+    second_directory = sample_export.parent / version
+    second_directory.mkdir()
+
+    payload = b"second simulated parquet file"
+    _ = (second_directory / "observations.parquet").write_bytes(payload)
+
+    second_manifest: dict[str, object] = {
+        **sample_manifest,
+        "version": version,
+        "archive_year": 2005,
+        "source_archive": "tle2005.txt.zip",
+        "source_member": "tle2005.txt",
+        "parquet_sha256": hashlib.sha256(payload).hexdigest(),
+    }
+
+    _ = write_manifest(second_directory, second_manifest)
+
+    return load_ingestion_plan(write_plan(tmp_path, sample_plan))
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_verify_sources(
+    tmp_path: Path,
+    sample_collection: IngestionPlan,
+    workers: int,
+) -> None:
+    verified = verify_sources(
+        sample_collection,
+        tmp_path,
+        workers=workers,
+    )
+
+    assert isinstance(verified, tuple)
+    assert len(verified) == 2
+    assert tuple(source.source for source in verified) == (sample_collection.archives)
+
+
+def test_verify_sources_propagates_failure(
+    tmp_path: Path,
+    sample_collection: IngestionPlan,
+) -> None:
+    path = tmp_path / sample_collection.archives[1].version / "observations.parquet"
+
+    _ = path.write_bytes(b"corrupted contents")
+
+    with pytest.raises(ValueError, match="parquet_sha256"):
+        _ = verify_sources(
+            sample_collection,
+            tmp_path,
+            workers=2,
+        )
+
+
+@pytest.mark.parametrize("workers", [0, -1])
+def test_verify_sources_invalid_worker_count(
+    tmp_path: Path,
+    sample_collection: IngestionPlan,
+    workers: int,
+) -> None:
+    with pytest.raises(ValueError, match="workers"):
+        _ = verify_sources(
+            sample_collection,
+            tmp_path,
+            workers=workers,
+        )
+
+
+@pytest.mark.parametrize("quarantine_pair_no", [None, 42])
+def test_validate_dataset_manifest(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_manifest: dict[str, object],
+    quarantine_pair_no: int | None,
+) -> None:
+    sample_plan["archives"][0]["quarantine_pair_no"] = quarantine_pair_no
+
+    expected_quarantines = int(quarantine_pair_no is not None)
+    sample_manifest["quarantined_pair_count"] = expected_quarantines
+    sample_manifest["row_count"] = 100 - expected_quarantines
+
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+    manifest = load_dataset_manifest(write_manifest(tmp_path, sample_manifest))
+
+    validate_dataset_manifest(
+        plan.archives[0],
+        manifest,
+        plan.exporter_script_sha256,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "quarantine_pair_no"),
+    [
+        ("dataset", "incorrect_dataset", None),
+        ("version", "incorrect_version", None),
+        ("archive_year", 2025, None),
+        ("source_archive", "incorrect.zip", None),
+        ("source_archive_sha256", "f" * 64, None),
+        ("source_member", "incorrect.txt", None),
+        ("source_member_sha256", "f" * 64, None),
+        ("source_pair_count", 101, None),
+        ("quarantined_pair_count", 1, None),
+        ("quarantined_pair_count", -1, None),
+        ("quarantined_pair_count", 2, 42),
+        ("row_count", 99, None),
+        ("exporter_script_sha256", "f" * 64, None),
+    ],
+)
+def test_dataset_manifest_mismatch(
+    tmp_path: Path,
+    sample_plan: SamplePlan,
+    sample_manifest: dict[str, object],
+    field: str,
+    value: object,
+    quarantine_pair_no: int | None,
+) -> None:
+    sample_plan["archives"][0]["quarantine_pair_no"] = quarantine_pair_no
+
+    expected_quarantines = int(quarantine_pair_no is not None)
+    sample_manifest["quarantined_pair_count"] = expected_quarantines
+    sample_manifest["row_count"] = 100 - expected_quarantines
+
+    sample_manifest[field] = value
+
+    plan = load_ingestion_plan(write_plan(tmp_path, sample_plan))
+    manifest = load_dataset_manifest(write_manifest(tmp_path, sample_manifest))
+
+    with pytest.raises(ValueError, match=field):
+        validate_dataset_manifest(
+            plan.archives[0],
+            manifest,
+            plan.exporter_script_sha256,
+        )
+
+
+def test_verify_sources_respects_worker_count(
+    tmp_path: Path,
+    sample_collection: IngestionPlan,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed_workers: list[int] = []
+
+    def record_executor(*, max_workers: int) -> ThreadPoolExecutor:
+        observed_workers.append(max_workers)
+        return ThreadPoolExecutor(max_workers=max_workers)
+
+    monkeypatch.setattr(
+        canonical,
+        "ThreadPoolExecutor",
+        record_executor,
+    )
+
+    _ = canonical.verify_sources(
+        sample_collection,
+        tmp_path,
+        workers=3,
+    )
+
+    assert observed_workers == [3]

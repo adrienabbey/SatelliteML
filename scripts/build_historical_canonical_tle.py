@@ -22,6 +22,7 @@ provenance and ensure reproducibility throughout the process.
 
 import hashlib
 import json
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -421,16 +422,16 @@ def validate_dataset_manifest(
         )
 
 
+# -----------------------------------------------------------------------------
+# Source Integrity Verification
+# -----------------------------------------------------------------------------
+
+
 def sha256_file(path: Path) -> str:
     """Calculate a file's SHA-256 digest as a hexadecimal string."""
 
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-# -----------------------------------------------------------------------------
-# Source Integrity Verification
-# -----------------------------------------------------------------------------
 
 
 def verify_source(
@@ -472,3 +473,54 @@ def verify_source(
     return VerifiedSource(
         source, manifest, manifest_path, manifest_sha256, parquet_path
     )
+
+
+# -----------------------------------------------------------------------------
+# Concurrent Source Verification
+# -----------------------------------------------------------------------------
+
+
+def verify_sources(
+    plan: IngestionPlan, datasets_root: Path, workers: int = 4
+) -> tuple[VerifiedSource, ...]:
+    """
+    Verify all source datasets in an ingestion plan concurrently.
+
+    Return verified sources in ingestion plan order, regardless of the order in
+    which individual verification tasks complete.
+
+    Require at least one worker and propagate verification failures without
+    returning a partially verified collection.
+
+    1. Reject worker counts below one with a ValueError containing workers.
+    2. Create a ThreadPoolExecutor with the requested number of workers.
+    3. Iterate through plan.archives, submitting verify_source() for each
+       source.
+    4. Store the returned futures in a list.
+    5. After submitting all tasks, retrieve their results in the original
+       submission order.
+    6. Return the results as a tuple.
+    """
+
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures: list[Future[VerifiedSource]] = []
+
+        for source in plan.archives:
+            future: Future[VerifiedSource] = executor.submit(
+                verify_source,
+                source,
+                datasets_root,
+                plan.exporter_script_sha256,
+            )
+
+            futures.append(future)
+
+        results: list[VerifiedSource] = []
+        for future in futures:
+            result: VerifiedSource = future.result()
+            results.append(result)
+
+    return tuple[VerifiedSource, ...](results)
