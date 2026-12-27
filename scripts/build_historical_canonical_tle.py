@@ -196,6 +196,24 @@ class PartitionMetadata:
     parquet_bytes: int
 
 
+@dataclass(frozen=True)
+class CanonicalDatasetSummary:
+    """
+    Summarize accounting and storage for a validated canonical collection.
+
+    Distinguish original source pairs, explicitly quarantined pairs, exported
+    source observations, and canonical representatives.
+    """
+
+    source_count: int
+    source_pair_count: int
+    quarantined_pair_count: int
+    input_row_count: int
+    row_count: int
+    partition_count: int
+    parquet_bytes: int
+
+
 # -----------------------------------------------------------------------------
 # JSON Type Validation
 # -----------------------------------------------------------------------------
@@ -1195,3 +1213,107 @@ def build_canonical_partitions(
             _ = connection.execute(query="DROP TABLE IF EXISTS canonical_input")
 
     return tuple[PartitionMetadata, ...](partition_metadata)
+
+
+# -----------------------------------------------------------------------------
+# Canonical Dataset Reconciliation
+# -----------------------------------------------------------------------------
+
+
+def reconcile_canonical_dataset(
+    sources: tuple[VerifiedSource, ...],
+    partitions: tuple[PartitionMetadata, ...],
+    expected_row_count: int | None = None,
+) -> CanonicalDatasetSummary:
+    """
+    Reconcile validated canonical partitions against verified source datasets.
+
+    Require nonempty collections, consecutive annual UTC epoch intervals,
+    unique partition paths, and complete source observation accounting.
+
+    When supplied, reconcile the canonical row count against an independently
+    established distinct satellite-epoch key count.
+
+    Raise ValueError when collection-level invariants are violated.
+
+    Does not reopen or rehash previously validated artifacts.
+    """
+
+    if len(sources) < 1:
+        raise ValueError("canonical dataset requires at least one source")
+
+    if len(partitions) < 1:
+        raise ValueError("canonical dataset requires at least one partition")
+
+    seen_partition_paths: list[Path] = []
+    previous_year: int | None = None
+    input_row_count = 0
+    row_count = 0
+    parquet_bytes = 0
+
+    for partition in partitions:
+        if partition.path not in seen_partition_paths:
+            seen_partition_paths.append(partition.path)
+        else:
+            raise ValueError(
+                f"canonical dataset non-unique partition path error: {partition.path}"
+            )
+
+        if partition.row_count < 0:
+            raise ValueError(
+                "canonical dataset partition row count error: partition row count must not be negative"
+            )
+
+        if partition.row_count > partition.input_row_count:
+            raise ValueError(
+                "canonical dataset partition row count must not be greater than partition input row count"
+            )
+
+        year: int = partition.start_utc.year
+        expected_start: datetime = datetime(year, month=1, day=1, tzinfo=UTC)
+        expected_end: datetime = datetime(year=year + 1, month=1, day=1, tzinfo=UTC)
+
+        if partition.start_utc != expected_start or partition.end_utc != expected_end:
+            raise ValueError("canonical dataset invalid annual partition boundaries")
+
+        if previous_year is not None and year != previous_year + 1:
+            raise ValueError(
+                f"canonical dataset partitions must be chronologically ordered and contiguous: expected {previous_year + 1}, got {year}"
+            )
+
+        previous_year = year
+
+        input_row_count += partition.input_row_count
+        row_count += partition.row_count
+        parquet_bytes += partition.parquet_bytes
+
+    source_pair_count: int = sum(
+        source.manifest.source_pair_count for source in sources
+    )
+    quarantined_pair_count: int = sum(
+        source.manifest.quarantined_pair_count for source in sources
+    )
+    source_row_count: int = sum(source.manifest.row_count for source in sources)
+
+    if source_pair_count - quarantined_pair_count != source_row_count:
+        raise ValueError("canonical dataset source pair accounting mismatch")
+
+    if input_row_count != source_row_count:
+        raise ValueError(
+            f"canonical dataset input observation count mismatch: expected {source_row_count}, got {input_row_count}"
+        )
+
+    if expected_row_count is not None and expected_row_count != row_count:
+        raise ValueError(
+            f"canonical dataset representative count mismatch: expected {expected_row_count}, got {row_count}"
+        )
+
+    return CanonicalDatasetSummary(
+        len(sources),
+        source_pair_count,
+        quarantined_pair_count,
+        input_row_count,
+        row_count,
+        len(partitions),
+        parquet_bytes,
+    )

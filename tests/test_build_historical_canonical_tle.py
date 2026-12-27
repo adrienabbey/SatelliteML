@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import build_historical_canonical_tle as canonical
 import export_tle as tle
 from build_historical_canonical_tle import (
+    CanonicalDatasetSummary,
     DatasetManifest,
     IngestionPlan,
     PartitionMetadata,
@@ -30,6 +31,7 @@ from build_historical_canonical_tle import (
     load_dataset_manifest,
     load_ingestion_plan,
     materialize_epoch_scope,
+    reconcile_canonical_dataset,
     register_canonical_dataset,
     register_canonical_quality,
     register_canonical_representatives,
@@ -1293,3 +1295,113 @@ def test_build_canonical_partitions_failure_cleanup(
         """).fetchall()
 
         assert remaining_objects == []
+
+
+@pytest.fixture
+def validated_partitions(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+) -> tuple[PartitionMetadata, ...]:
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        return build_canonical_partitions(
+            connection,
+            tmp_path / "observations",
+            first_year=2004,
+            last_year=2005,
+        )
+
+
+@pytest.mark.parametrize("expected_row_count", [None, 1])
+def test_reconcile_canonical_dataset(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    validated_partitions: tuple[PartitionMetadata, ...],
+    expected_row_count: int | None,
+) -> None:
+    summary = reconcile_canonical_dataset(
+        verified_parquet_sources,
+        validated_partitions,
+        expected_row_count=expected_row_count,
+    )
+
+    assert summary == CanonicalDatasetSummary(
+        source_count=2,
+        source_pair_count=2,
+        quarantined_pair_count=0,
+        input_row_count=2,
+        row_count=1,
+        partition_count=2,
+        parquet_bytes=sum(
+            partition.parquet_bytes for partition in validated_partitions
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "missing_observations",
+        "gap",
+        "reversed",
+        "duplicate_path",
+        "invalid_counts",
+        "unexpected_row_count",
+        "empty_partitions",
+        "empty_sources",
+    ],
+)
+def test_reconcile_invalid_canonical_dataset(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    validated_partitions: tuple[PartitionMetadata, ...],
+    scenario: str,
+) -> None:
+    first, second = validated_partitions
+
+    sources = verified_parquet_sources
+    partitions = validated_partitions
+    expected_row_count: int | None = 1
+
+    if scenario == "missing_observations":
+        partitions = (
+            replace(first, input_row_count=1),
+            second,
+        )
+    elif scenario == "gap":
+        partitions = (
+            first,
+            replace(
+                second,
+                start_utc=datetime(2006, 1, 1, tzinfo=UTC),
+                end_utc=datetime(2007, 1, 1, tzinfo=UTC),
+            ),
+        )
+    elif scenario == "reversed":
+        partitions = (second, first)
+    elif scenario == "duplicate_path":
+        partitions = (
+            first,
+            replace(second, path=first.path),
+        )
+    elif scenario == "invalid_counts":
+        partitions = (
+            replace(first, row_count=-1),
+            second,
+        )
+        expected_row_count = None
+    elif scenario == "unexpected_row_count":
+        expected_row_count = 2
+    elif scenario == "empty_partitions":
+        partitions = ()
+    elif scenario == "empty_sources":
+        sources = ()
+
+    with pytest.raises(ValueError, match="canonical dataset"):
+        _ = reconcile_canonical_dataset(
+            sources,
+            partitions,
+            expected_row_count=expected_row_count,
+        )
