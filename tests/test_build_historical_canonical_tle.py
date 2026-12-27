@@ -1,11 +1,11 @@
 """Tests for the comprehensive historical TLE canonical generator."""
 
-from datetime import UTC, datetime
 import hashlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
@@ -27,6 +27,7 @@ from build_historical_canonical_tle import (
     load_ingestion_plan,
     register_historical_sources,
     validate_dataset_manifest,
+    validate_registered_source_counts,
     validate_source_schema,
     verify_source,
     verify_sources,
@@ -655,3 +656,78 @@ def test_register_empty_historical_sources() -> None:
         pytest.raises(ValueError, match="sources"),
     ):
         register_historical_sources(connection, ())
+
+
+def test_validate_registered_source_counts(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+) -> None:
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        validate_registered_source_counts(
+            connection,
+            verified_parquet_sources,
+        )
+
+
+def test_registered_source_count_mismatch(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+) -> None:
+    first = verified_parquet_sources[0]
+
+    incorrect_sources = (
+        replace(
+            first,
+            manifest=replace(
+                first.manifest,
+                row_count=2,
+            ),
+        ),
+        *verified_parquet_sources[1:],
+    )
+
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="registered source counts mismatch",
+        ):
+            validate_registered_source_counts(
+                connection,
+                incorrect_sources,
+            )
+
+
+def test_registered_source_missing_provenance(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+) -> None:
+    with duckdb.connect() as connection:
+        register_historical_sources(
+            connection,
+            verified_parquet_sources,
+        )
+
+        # Simulate a missing provenance mapping in the source catalog.
+        _ = connection.execute(
+            """
+            DELETE FROM historical_source_catalog
+            WHERE source_dataset_version = ?
+            """,
+            [verified_parquet_sources[0].source.version],
+        )
+
+        with pytest.raises(
+            ValueError,
+            match="registered source counts mismatch",
+        ):
+            validate_registered_source_counts(
+                connection,
+                verified_parquet_sources,
+            )

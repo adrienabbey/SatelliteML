@@ -22,7 +22,6 @@ provenance and ensure reproducibility throughout the process.
 
 # cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan executemany
 
-from _duckdb import DuckDBPyRelation
 import hashlib
 import json
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -645,7 +644,7 @@ def register_historical_sources(
         parameters=catalog_rows,
     )
 
-    relation: DuckDBPyRelation = connection.read_parquet(
+    relation: duckdb.DuckDBPyRelation = connection.read_parquet(
         parquet_paths,
         filename=True,
         hive_partitioning=False,
@@ -653,7 +652,8 @@ def register_historical_sources(
 
     _ = relation.create_view(view_name="historical_source_files", replace=False)
 
-    _ = connection.execute("""
+    _ = connection.execute(
+        query="""
         CREATE TEMP VIEW historical_observations AS
         SELECT
             observations.* EXCLUDE (filename),
@@ -661,4 +661,40 @@ def register_historical_sources(
         FROM historical_source_files AS observations
         LEFT JOIN historical_source_catalog AS catalog
             ON observations.filename = catalog.parquet_path
-    """)
+    """
+    )
+
+
+def validate_registered_source_counts(
+    connection: duckdb.DuckDBPyConnection, sources: tuple[VerifiedSource, ...]
+) -> None:
+    """
+    Reconcile registered observation counts with verified source manifests.
+
+    Require the combined view to contain the expected observation count for
+    every source dataset, with no unrecognized or missing source identities.
+
+    Raise ValueError when registered source counts disagree with expectations.
+    """
+
+    rows: list[tuple[str | None, int]] = cast(
+        list[tuple[str | None, int]],
+        connection.execute("""
+            SELECT
+                source_dataset_version,
+                COUNT(*)
+            FROM historical_observations
+            GROUP BY source_dataset_version
+        """).fetchall(),
+    )
+
+    actual_counts: dict[str | None, int] = dict[str | None, int](rows)
+
+    expected_counts: dict[str, int] = {
+        source.source.version: source.manifest.row_count for source in sources
+    }
+
+    if actual_counts != expected_counts:
+        raise ValueError(
+            f"registered source counts mismatch: expected {expected_counts}, got {actual_counts}"
+        )
