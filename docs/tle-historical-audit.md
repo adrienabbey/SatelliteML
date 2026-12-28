@@ -411,6 +411,56 @@ subsequently reconciled against the repository implementation. Persistent replay
 tooling for the ad hoc independent verification remains a potential
 reproducibility improvement.
 
+### Reproduction and operational characteristics
+
+The published dataset contains `manifest.json` and 67 annual Parquet files under
+`observations/`, named by UTC epoch year. The manifest records the complete
+source inventory, partition boundaries, row counts, artifact fingerprints,
+schema, representative policy and software versions.
+
+Reproduction command, using appropriately configured local source and output
+directories:
+
+```bash
+python -u scripts/build_historical_canonical_tle.py \
+    --plan-path "$PLAN_PATH" \
+    --datasets-root "$DATASETS_ROOT" \
+    --output-root "$REBUILD_ROOT" \
+    --version space_track_tle_historical_canonical_v1 \
+    --first-year 1959 \
+    --last-year 2025 \
+    --expected-plan-sha256 8effe6398ce42d25c8057661439129e55f096517f2c23404e326b55dc0411496 \
+    --expected-row-count 214809949 \
+    --workers 4 \
+    --threads 16 \
+    --memory-limit 64GiB
+```
+
+Use a separate, existing output root for reproduction. Do not overwrite
+published artifacts. Physical Parquet serialization and manifest timestamps may
+differ between executions; verify logical observations, provenance,
+representative selection and quality indicators separately from byte-level
+artifact identity.
+
+The canonical schema retains all 28 original source fields, adds the source
+dataset version, and includes 11 descriptive quality indicators calculated
+across the complete satellite-epoch group. No additional experiment-specific
+observations were excluded during canonicalization.
+
+The comprehensive 2025 epoch partition contains 20,779,646 source observations
+and 17,644,674 canonical observations. Its source scope differs from the
+previous standalone 2025 dataset. The original 2025 dataset and its
+corresponding results remain preserved.
+
+Annual partitions are processed sequentially, using DuckDB's internal parallel
+execution and concurrent source-file verification. The 2025 annual pilot
+completed partition construction in 35.93 seconds, with reported peak process
+memory of 28.92 GiB and average utilization of 3.16 CPU cores.
+
+Current performance is sufficient for the research milestone. Parallel execution
+of multiple annual partitions and additional performance optimization remain
+optional future improvements.
+
 ## Remaining R1.2 work
 
 Review experimental eligibility, chronological development and validation

@@ -346,8 +346,8 @@ intends to write the generator afresh through guided development. The
 candidate representative policy, quality indicators and revised experimental
 eligibility remain subject to appropriate joint scientific review.
 
-No new canonical collection, forecasting model results or independent
-confirmatory evaluation has been produced.
+At the December 25 checkpoint, no new canonical collection, forecasting model
+results or independent confirmatory evaluation had been produced.
 
 ## R1.2 Historical Canonicalization Checkpoint — December 28, 2026
 
@@ -439,6 +439,12 @@ experiments were executed as part of this assessment.
 
 The reconciled backlog and experimental strategy describe proposed investigations, not approved
 scientific methodologies.
+
+R0.4 established the research roadmap and R1 planning scope with Adrien's
+agreement. No new scientific experiments, dataset verification, container
+builds, or implementation work were performed during that planning increment.
+R1.1 subsequently established the historical artifact availability, independent
+dataset checks, and bounded readiness assessment described above.
 
 Historical canonical dataset generation and independent verification are
 complete. The resulting dataset contains 214,809,949 canonical observations

@@ -68,12 +68,14 @@ spanning pre-Starlink, early expansion, and recent populations; verify source co
 provenance, and researcher exposure before designating any holdout. See
 [data strategy](data-strategy.md). Expand only when it answers a research question.
 
-R1.2 subsequently acquired, exported and verified the full available
-2004–2025 nominal orbital archive collection, containing actual epoch
-years 1959–2025. See the [historical audit](tle-historical-audit.md).
-Comprehensive canonicalization and evaluation remain outstanding.
-Compare broad multi-year development against focal-year and training-volume
-experiments rather than assuming that more historical data improves results.
+R1.2 subsequently acquired, exported and verified the full available 2004–2025
+nominal orbital archive collection, containing actual epoch years 1959–2025. See
+the [historical audit](tle-historical-audit.md). Comprehensive canonicalization
+and independent verification were completed on December 28, 2026. Experimental
+eligibility, chronological evaluation design and confirmatory holdout
+reservation remain outstanding. Compare broad multi-year development against
+focal-year and training-volume experiments rather than assuming that more
+historical data improves results.
 
 ### DATA-02 — Existing fused dataset
 
@@ -135,6 +137,16 @@ docs/analysis-and-paper-planning-notes.md.
 The [orbital audit](tle-2025-audit.md) and [2025 dataset guide](2025-datasets-guide.md)
 record completed R1.1 coverage, endpoint identity, and temporal-quality diagnostics. Source
 mechanism, persistent fixtures, target reuse assessment and revised eligibility remain open.
+
+R1.2 independently verified the comprehensive historical canonical dataset,
+including representative selection, source provenance, observation accounting,
+annual partition boundaries and quality indicators. Persistent canonical
+generator regression fixtures are implemented.
+
+Remaining opportunities include reusable independent verification and historical
+diagnostic replay utilities, additional forecast-pair regression coverage, and
+verification of scientifically approved eligibility policies. See the
+[comprehensive historical audit](tle-historical-audit.md).
 
 ### QC-02 — Orbital anomaly investigation
 
@@ -763,13 +775,13 @@ validation.
 The following priorities reflect the R0.3 reconciliation and the experimental research strategy.
 Individual investigations may span multiple milestones.
 
-| Workstream | Related investigations |
-| --- | --- |
+| Workstream                                  | Related investigations                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
 | Initial data and experimentation foundation | DATA-01, DATA-05, QC-01–05, EVAL-01, EVAL-04, EVAL-08, INFRA-01–05, PUB-01 |
-| Initial scientific comparisons | FEAT-03–04, WEATHER-01–04, CLUST-01, MODEL-04–05, EVAL-02–03, EVAL-06 |
-| Expanded experimentation | FEAT-01–02, CLUST-02–05, MODEL-01–03, MODEL-06–07, EVAL-05, EVAL-07 |
-| Publication and symposium preparation | PUB-02–04 |
-| Supplementary and deferred investigations | DATA-02–04, QC-06, WEATHER-05, INFRA-06–07, PUB-05 |
+| Initial scientific comparisons              | FEAT-03–04, WEATHER-01–04, CLUST-01, MODEL-04–05, EVAL-02–03, EVAL-06      |
+| Expanded experimentation                    | FEAT-01–02, CLUST-02–05, MODEL-01–03, MODEL-06–07, EVAL-05, EVAL-07        |
+| Publication and symposium preparation       | PUB-02–04                                                                  |
+| Supplementary and deferred investigations   | DATA-02–04, QC-06, WEATHER-05, INFRA-06–07, PUB-05                         |
 
 DATA-01 initially concerns historical dataset availability and reservation of independent evaluation
 data, not unrestricted historical acquisition.
@@ -813,15 +825,15 @@ which combines initial data validation and minimum viable experiment infrastruct
 
 It is not the current implementation roadmap.
 
-| Milestone | Candidate Objective |
-| --- | --- |
-| R0 | Research foundation and knowledge reconciliation |
-| R1 | Data validation, historical expansion, and dataset integration |
-| R2 | Reproducible configuration-driven experimentation infrastructure |
-| R3 | Expanded feature engineering and model experimentation |
-| R4 | Independent scientific validation |
-| R5 | Publication preparation |
-| R6 | Potential operational forecasting extension |
+| Milestone | Candidate Objective                                              |
+| --------- | ---------------------------------------------------------------- |
+| R0        | Research foundation and knowledge reconciliation                 |
+| R1        | Data validation, historical expansion, and dataset integration   |
+| R2        | Reproducible configuration-driven experimentation infrastructure |
+| R3        | Expanded feature engineering and model experimentation           |
+| R4        | Independent scientific validation                                |
+| R5        | Publication preparation                                          |
+| R6        | Potential operational forecasting extension                      |
 
 Dependencies may justify subdividing, reordering, or overlapping future milestones.
 
