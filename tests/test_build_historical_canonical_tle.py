@@ -28,6 +28,7 @@ from build_historical_canonical_tle import (
     SourceSpec,
     VerifiedSource,
     build_canonical_partitions,
+    build_historical_canonical_dataset,
     load_dataset_manifest,
     load_ingestion_plan,
     materialize_epoch_scope,
@@ -1483,6 +1484,16 @@ def test_write_canonical_manifest(
         assert metadata["parquet_sha256"] == partition.parquet_sha256
         assert metadata["parquet_bytes"] == partition.parquet_bytes
 
+    assert manifest["exporter_script_sha256"] == plan.exporter_script_sha256
+
+    generator_path = (
+        Path(__file__).resolve().parents[1]
+        / "scripts"
+        / "build_historical_canonical_tle.py"
+    )
+
+    assert manifest["generator_script_sha256"] == canonical.sha256_file(generator_path)
+
 
 def test_write_canonical_manifest_refuses_overwrite(
     verified_parquet_sources: tuple[VerifiedSource, ...],
@@ -1550,3 +1561,91 @@ def test_write_canonical_manifest_invalid(
         )
 
     assert not (tmp_path / "manifest.json").exists()
+
+
+def test_build_historical_canonical_dataset(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+) -> None:
+    plan_path = tmp_path / "ingestion-plan.json"
+    output_root = tmp_path / "published"
+    output_root.mkdir()
+
+    destination = build_historical_canonical_dataset(
+        plan_path=plan_path,
+        datasets_root=tmp_path,
+        output_root=output_root,
+        version="test_v1",
+        first_year=2004,
+        last_year=2005,
+        expected_plan_sha256=canonical.sha256_file(plan_path),
+        expected_row_count=1,
+        workers=1,
+        threads=1,
+        memory_limit="256MiB",
+    )
+
+    assert destination == output_root / "test_v1"
+    assert (destination / "manifest.json").is_file()
+    assert (destination / "observations" / "2004.parquet").is_file()
+    assert (destination / "observations" / "2005.parquet").is_file()
+
+    assert list(output_root.iterdir()) == [destination]
+
+    assert len(verified_parquet_sources) == 2
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["incorrect_digest", "incorrect_row_count", "existing_version"],
+)
+def test_build_historical_canonical_dataset_invalid(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    tmp_path: Path,
+    scenario: str,
+) -> None:
+    plan_path = tmp_path / "ingestion-plan.json"
+    output_root = tmp_path / "published"
+    output_root.mkdir()
+
+    destination = output_root / "test_v1"
+    plan_sha256 = canonical.sha256_file(plan_path)
+    expected_row_count = 1
+
+    expected_error: type[Exception] = ValueError
+
+    if scenario == "incorrect_digest":
+        plan_sha256 = "0" * 64
+    elif scenario == "incorrect_row_count":
+        expected_row_count = 2
+    elif scenario == "existing_version":
+        destination.mkdir()
+        _ = (destination / "existing.txt").write_text(
+            "existing artifact",
+            encoding="utf-8",
+        )
+        expected_error = FileExistsError
+
+    with pytest.raises(expected_error):
+        _ = build_historical_canonical_dataset(
+            plan_path=plan_path,
+            datasets_root=tmp_path,
+            output_root=output_root,
+            version="test_v1",
+            first_year=2004,
+            last_year=2005,
+            expected_plan_sha256=plan_sha256,
+            expected_row_count=expected_row_count,
+            workers=1,
+            threads=1,
+            memory_limit="256MiB",
+        )
+
+    if scenario == "existing_version":
+        assert (destination / "existing.txt").read_text(
+            encoding="utf-8"
+        ) == "existing artifact"
+    else:
+        assert not destination.exists()
+
+    assert len(verified_parquet_sources) == 2

@@ -22,14 +22,18 @@ provenance and ensure reproducibility throughout the process.
 
 # cspell:ignore USMALLINT UTINYINT UINTEGER ddot bstar raan executemany nonblank
 
+import argparse
 import hashlib
 import json
+import platform
+import sys
+import tempfile
+from argparse import ArgumentParser
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-import platform
-from typing import cast
+from typing import TypedDict, cast
 
 import duckdb
 
@@ -1197,13 +1201,22 @@ def build_canonical_partitions(
             end_utc: datetime = datetime(year=year + 1, month=1, day=1, tzinfo=UTC)
             path = output_directory / f"{year:04d}.parquet"
 
+            print(f"Building epoch year {year}...", file=sys.stderr, flush=True)
+
             materialize_epoch_scope(connection, start_utc, end_utc)
             register_canonical_representatives(connection)
             register_canonical_quality(connection)
             register_canonical_dataset(connection)
             write_canonical_partition(connection, path)
-            partition_metadata.append(
-                validate_canonical_partition(connection, path, start_utc, end_utc)
+            metadata: PartitionMetadata = validate_canonical_partition(
+                connection, path, start_utc, end_utc
+            )
+            partition_metadata.append(metadata)
+
+            print(
+                f"Validated {year}: {metadata.input_row_count:,} source observations, {metadata.row_count:,} canonical observations",
+                file=sys.stderr,
+                flush=True,
             )
         finally:
             _ = connection.execute(query="DROP VIEW IF EXISTS canonical_observations")
@@ -1400,7 +1413,8 @@ def write_canonical_manifest(
         "ingestion_plan_filename": plan_path.name,
         "ingestion_plan_sha256": plan_sha256,
         "ingestion_plan_git_revision": plan.git_revision,
-        "exporter_script_sha256": sha256_file(path=Path(__file__)),
+        "exporter_script_sha256": plan.exporter_script_sha256,
+        "generator_script_sha256": sha256_file(Path(__file__)),
         "python_version": platform.python_version(),
         "duckdb_version": duckdb.__version__,
         "partitioning": "UTC epoch year",
@@ -1441,3 +1455,157 @@ def write_canonical_manifest(
         _ = stream.write(json.dumps(obj=manifest, indent=2, sort_keys=True) + "\n")
 
     return manifest_path
+
+
+# -----------------------------------------------------------------------------
+# Canonical Dataset Publication
+# -----------------------------------------------------------------------------
+
+
+def build_historical_canonical_dataset(
+    *,
+    plan_path: Path,
+    datasets_root: Path,
+    output_root: Path,
+    version: str,
+    first_year: int,
+    last_year: int,
+    expected_plan_sha256: str,
+    expected_row_count: int,
+    workers: int = 4,
+    threads: int = 16,
+    memory_limit: str = "64GiB",
+) -> Path:
+    """
+    Generate and publish a versioned historical canonical dataset.
+
+    Verify the pinned ingestion plan and source exports, generate annual
+    partitions, reconcile the complete collection, and write its reproducibility
+    manifest.
+
+    Publish the validated collection by renaming its staging directory. Refuse
+    to overwrite an existing dataset version.
+
+    Retain unsuccessful staging directories for inspection. Return the final
+    dataset directory only after successful publication.
+    """
+
+    if not version or version in (".", "..") or Path(version).name != version:
+        raise ValueError("version must be a single directory name")
+
+    destination: Path = output_root / version
+
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"Refusing to overwrite {destination}")
+
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
+
+    if threads < 1:
+        raise ValueError("threads must be at least 1")
+
+    if not output_root.exists():
+        raise FileNotFoundError("output_root does not exist")
+
+    plan_sha256: str = sha256_file(path=plan_path)
+
+    if plan_sha256 != expected_plan_sha256:
+        raise ValueError(
+            f"expected_plan_sha256 mismatch: expected {expected_plan_sha256}, got {plan_sha256}"
+        )
+
+    plan: IngestionPlan = load_ingestion_plan(path=plan_path)
+
+    sources: tuple[VerifiedSource, ...] = verify_sources(plan, datasets_root, workers)
+
+    staging: Path = Path(
+        tempfile.mkdtemp(prefix=f".{version}.building-", dir=output_root)
+    )
+
+    with (
+        tempfile.TemporaryDirectory(prefix="duckdb-spill-", dir=staging) as spill,
+        duckdb.connect(
+            config={
+                "threads": threads,
+                "memory_limit": memory_limit,
+                "temp_directory": spill,
+            }
+        ) as connection,
+    ):
+        _ = connection.execute(query="SET TimeZone = 'UTC'")
+
+        register_historical_sources(connection, sources)
+        validate_registered_source_counts(connection, sources)
+        partitions: tuple[PartitionMetadata, ...] = build_canonical_partitions(
+            connection, staging / "observations", first_year, last_year
+        )
+
+    _ = write_canonical_manifest(
+        staging,
+        version,
+        plan_path,
+        plan_sha256,
+        plan,
+        sources,
+        partitions,
+        expected_row_count,
+    )
+
+    staging.chmod(mode=0o750)
+
+    return staging.rename(target=destination)
+
+
+# -----------------------------------------------------------------------------
+# Command-Line Interface
+# -----------------------------------------------------------------------------
+
+
+class CanonicalBuildArguments(TypedDict):
+    """Describe parsed canonical dataset generation arguments."""
+
+    plan_path: Path
+    datasets_root: Path
+    output_root: Path
+    version: str
+    first_year: int
+    last_year: int
+    expected_plan_sha256: str
+    expected_row_count: int
+    workers: int
+    threads: int
+    memory_limit: str
+
+
+def main() -> None:
+    """Parse command-line arguments and generate the canonical dataset."""
+
+    parser: ArgumentParser = argparse.ArgumentParser(description=__doc__)
+
+    _ = parser.add_argument("--plan-path", type=Path, required=True)
+    _ = parser.add_argument("--datasets-root", type=Path, required=True)
+    _ = parser.add_argument("--output-root", type=Path, required=True)
+    _ = parser.add_argument("--version", required=True)
+
+    _ = parser.add_argument("--first-year", type=int, required=True)
+    _ = parser.add_argument("--last-year", type=int, required=True)
+
+    _ = parser.add_argument("--expected-plan-sha256", required=True)
+    _ = parser.add_argument("--expected-row-count", type=int, required=True)
+
+    _ = parser.add_argument("--workers", type=int, default=4)
+    _ = parser.add_argument("--threads", type=int, default=16)
+    _ = parser.add_argument("--memory-limit", default="64GiB")
+
+    args: CanonicalBuildArguments = cast(
+        CanonicalBuildArguments, cast(object, vars(parser.parse_args()))
+    )
+
+    destination: Path = build_historical_canonical_dataset(**args)
+
+    print(f"Published canonical dataset: {destination}")
+    print((destination / "manifest.json").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    main()
