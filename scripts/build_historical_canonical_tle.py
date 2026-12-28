@@ -28,6 +28,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+import platform
 from typing import cast
 
 import duckdb
@@ -1317,3 +1318,126 @@ def reconcile_canonical_dataset(
         len(partitions),
         parquet_bytes,
     )
+
+
+# -----------------------------------------------------------------------------
+# Canonical Dataset Manifest
+# -----------------------------------------------------------------------------
+
+
+def write_canonical_manifest(
+    dataset_directory: Path,
+    version: str,
+    plan_path: Path,
+    plan_sha256: str,
+    plan: IngestionPlan,
+    sources: tuple[VerifiedSource, ...],
+    partitions: tuple[PartitionMetadata, ...],
+    expected_row_count: int | None = None,
+) -> Path:
+    """
+    Write a reproducibility manifest for a validated canonical dataset.
+
+    Reconcile source and canonical observation accounting, preserve input
+    provenance, and record the output schema and partition integrity metadata.
+
+    Record partition paths relative to the dataset directory. Require the
+    ingestion plan to match its previously recorded digest.
+
+    Refuse to overwrite an existing manifest. Return the manifest path only
+    after successful serialization.
+    """
+
+    summary: CanonicalDatasetSummary = reconcile_canonical_dataset(
+        sources, partitions, expected_row_count
+    )
+
+    if sha256_file(plan_path) != plan_sha256:
+        raise ValueError("canonical manifest ingestion plan digest mismatch")
+
+    if tuple[SourceSpec, ...](source.source for source in sources) != plan.archives:
+        raise ValueError("canonical manifest source inventory mismatch")
+
+    source_entries: list[dict[str, object]] = []
+
+    for source in sources:
+        source_metadata: dict[str, object] = {
+            "version": source.source.version,
+            "archive_year": source.source.year,
+            "part": source.source.part,
+            "source_archive_sha256": source.manifest.source_archive_sha256,
+            "source_member_sha256": source.manifest.source_member_sha256,
+            "manifest_sha256": source.manifest_sha256,
+            "parquet_sha256": source.manifest.parquet_sha256,
+            "source_pair_count": source.manifest.source_pair_count,
+            "quarantined_pair_count": source.manifest.quarantined_pair_count,
+            "row_count": source.manifest.row_count,
+        }
+
+        source_entries.append(source_metadata)
+
+    partition_entries: list[dict[str, object]] = []
+
+    for partition in partitions:
+        partition_metadata: dict[str, object] = {
+            "path": partition.path.resolve()
+            .relative_to(other=dataset_directory.resolve())
+            .as_posix(),
+            "start_utc": partition.start_utc.isoformat(),
+            "end_utc": partition.end_utc.isoformat(),
+            "input_row_count": partition.input_row_count,
+            "row_count": partition.row_count,
+            "parquet_sha256": partition.parquet_sha256,
+            "parquet_bytes": partition.parquet_bytes,
+        }
+        partition_entries.append(partition_metadata)
+
+    manifest: dict[str, object] = {
+        "manifest_schema_version": 1,
+        "dataset": "space_track_tle_historical_canonical",
+        "version": version,
+        "exported_at_utc": datetime.now(tz=UTC).isoformat(),
+        "ingestion_plan_filename": plan_path.name,
+        "ingestion_plan_sha256": plan_sha256,
+        "ingestion_plan_git_revision": plan.git_revision,
+        "exporter_script_sha256": sha256_file(path=Path(__file__)),
+        "python_version": platform.python_version(),
+        "duckdb_version": duckdb.__version__,
+        "partitioning": "UTC epoch year",
+        "start_utc": partitions[0].start_utc.isoformat(),
+        "end_utc": partitions[-1].end_utc.isoformat(),
+        "source_count": summary.source_count,
+        "source_pair_count": summary.source_pair_count,
+        "quarantined_pair_count": summary.quarantined_pair_count,
+        "input_row_count": summary.input_row_count,
+        "row_count": summary.row_count,
+        "partition_count": summary.partition_count,
+        "parquet_bytes": summary.parquet_bytes,
+        "expected_row_count": expected_row_count,
+        "schema": [
+            {"name": name, "duckdb_type": dtype}
+            for name, dtype in EXPECTED_CANONICAL_SCHEMA
+        ],
+        "representative_policy": [
+            "Successful orbital parsing",
+            "Passing basic orbital range checks",
+            "Valid checksums, then missing-only, then mismatched",
+            "Ascending source dataset version and source pair number",
+        ],
+        "methodology_status": (
+            "Provisional representative selection; no experiment-specific "
+            "eligibility filtering or established orbital accuracy claim"
+        ),
+        "availability_policy": (
+            "Publication time unknown; TLE epoch is not availability time"
+        ),
+        "source_datasets": source_entries,
+        "partitions": partition_entries,
+    }
+
+    manifest_path: Path = dataset_directory / "manifest.json"
+
+    with manifest_path.open("x", encoding="utf-8") as stream:
+        _ = stream.write(json.dumps(obj=manifest, indent=2, sort_keys=True) + "\n")
+
+    return manifest_path

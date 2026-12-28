@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, cast
 
 import duckdb
 import pyarrow as pa
@@ -42,6 +42,7 @@ from build_historical_canonical_tle import (
     validate_source_schema,
     verify_source,
     verify_sources,
+    write_canonical_manifest,
     write_canonical_partition,
 )
 
@@ -1405,3 +1406,147 @@ def test_reconcile_invalid_canonical_dataset(
             partitions,
             expected_row_count=expected_row_count,
         )
+
+
+def test_write_canonical_manifest(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    validated_partitions: tuple[PartitionMetadata, ...],
+    tmp_path: Path,
+) -> None:
+    plan_path = tmp_path / "ingestion-plan.json"
+    plan = load_ingestion_plan(plan_path)
+    plan_sha256 = canonical.sha256_file(plan_path)
+
+    manifest_path = write_canonical_manifest(
+        dataset_directory=tmp_path,
+        version="space_track_tle_historical_canonical_test_v1",
+        plan_path=plan_path,
+        plan_sha256=plan_sha256,
+        plan=plan,
+        sources=verified_parquet_sources,
+        partitions=validated_partitions,
+        expected_row_count=1,
+    )
+
+    assert manifest_path == tmp_path / "manifest.json"
+
+    manifest = canonical.require_json_object(
+        cast(object, json.loads(manifest_path.read_text(encoding="utf-8"))),
+        "manifest",
+    )
+
+    assert manifest["manifest_schema_version"] == 1
+    assert manifest["dataset"] == "space_track_tle_historical_canonical"
+    assert manifest["ingestion_plan_sha256"] == plan_sha256
+    assert manifest["source_count"] == 2
+    assert manifest["source_pair_count"] == 2
+    assert manifest["quarantined_pair_count"] == 0
+    assert manifest["input_row_count"] == 2
+    assert manifest["row_count"] == 1
+    assert manifest["partition_count"] == 2
+    assert manifest["expected_row_count"] == 1
+
+    schema = canonical.require_json_array(manifest["schema"], "schema")
+    assert len(schema) == 40
+
+    sources = canonical.require_json_array(
+        manifest["source_datasets"],
+        "source_datasets",
+    )
+
+    for entry, source in zip(
+        sources,
+        verified_parquet_sources,
+        strict=True,
+    ):
+        metadata = canonical.require_json_object(entry, "source")
+
+        assert metadata["version"] == source.source.version
+        assert metadata["manifest_sha256"] == source.manifest_sha256
+        assert metadata["parquet_sha256"] == source.manifest.parquet_sha256
+
+    partitions = canonical.require_json_array(
+        manifest["partitions"],
+        "partitions",
+    )
+
+    for entry, partition in zip(
+        partitions,
+        validated_partitions,
+        strict=True,
+    ):
+        metadata = canonical.require_json_object(entry, "partition")
+
+        assert metadata["path"] == (f"observations/{partition.path.name}")
+        assert metadata["row_count"] == partition.row_count
+        assert metadata["input_row_count"] == partition.input_row_count
+        assert metadata["parquet_sha256"] == partition.parquet_sha256
+        assert metadata["parquet_bytes"] == partition.parquet_bytes
+
+
+def test_write_canonical_manifest_refuses_overwrite(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    validated_partitions: tuple[PartitionMetadata, ...],
+    tmp_path: Path,
+) -> None:
+    existing_manifest = tmp_path / "manifest.json"
+    _ = existing_manifest.write_text("existing manifest", encoding="utf-8")
+
+    plan_path = tmp_path / "ingestion-plan.json"
+
+    with pytest.raises(FileExistsError):
+        _ = write_canonical_manifest(
+            dataset_directory=tmp_path,
+            version="test_v1",
+            plan_path=plan_path,
+            plan_sha256=canonical.sha256_file(plan_path),
+            plan=load_ingestion_plan(plan_path),
+            sources=verified_parquet_sources,
+            partitions=validated_partitions,
+            expected_row_count=1,
+        )
+
+    assert existing_manifest.read_text(encoding="utf-8") == "existing manifest"
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["wrong_digest", "wrong_row_count", "outside_path"],
+)
+def test_write_canonical_manifest_invalid(
+    verified_parquet_sources: tuple[VerifiedSource, ...],
+    validated_partitions: tuple[PartitionMetadata, ...],
+    tmp_path: Path,
+    scenario: str,
+) -> None:
+    plan_path = tmp_path / "ingestion-plan.json"
+    plan_sha256 = canonical.sha256_file(plan_path)
+    partitions = validated_partitions
+    expected_row_count = 1
+
+    if scenario == "wrong_digest":
+        plan_sha256 = "0" * 64
+    elif scenario == "wrong_row_count":
+        expected_row_count = 2
+    elif scenario == "outside_path":
+        partitions = (
+            replace(
+                partitions[0],
+                path=tmp_path.parent / "outside.parquet",
+            ),
+            *partitions[1:],
+        )
+
+    with pytest.raises(ValueError):
+        _ = write_canonical_manifest(
+            dataset_directory=tmp_path,
+            version="test_v1",
+            plan_path=plan_path,
+            plan_sha256=plan_sha256,
+            plan=load_ingestion_plan(plan_path),
+            sources=verified_parquet_sources,
+            partitions=partitions,
+            expected_row_count=expected_row_count,
+        )
+
+    assert not (tmp_path / "manifest.json").exists()
