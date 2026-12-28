@@ -10,9 +10,10 @@ R0 — Research foundation: complete (R0.1 through R0.4).
 
 R1 — Verified and reproducible experimentation: in progress.
 
-Current checkpoint: R1.2 — Independent evaluation strategy. Comprehensive historical source
-ingestion and exploratory data characterization are verified; guided canonicalization
-development and joint evaluation-design review are next.
+Current checkpoint: R1.2 — Independent evaluation strategy. Comprehensive
+historical ingestion, canonical dataset generation and independent verification
+are complete. Experimental eligibility, chronological partitioning and
+confirmatory holdout protection require joint review.
 
 The [research roadmap](roadmap.md) defines the overall progression. The active milestone
 specification is maintained in [docs/milestones/r1.md](milestones/r1.md). The completed foundation
@@ -52,14 +53,14 @@ Official event information:
 - <https://www.aiaa-daycin.org/DCASS/call.php>
 - <https://www.aiaa-daycin.org/DCASS/dates.php>
 
-| Date | Event |
-| --- | --- |
-| January 15, 2027 | Priority abstract submission deadline |
-| February 5, 2027 | Final abstract submission deadline |
-| February 5, 2027 | Early registration deadline |
-| February 10, 2027 | Author notification |
+| Date              | Event                                       |
+| ----------------- | ------------------------------------------- |
+| January 15, 2027  | Priority abstract submission deadline       |
+| February 5, 2027  | Final abstract submission deadline          |
+| February 5, 2027  | Early registration deadline                 |
+| February 10, 2027 | Author notification                         |
 | February 26, 2027 | Optional Art-in-Science submission deadline |
-| March 9, 2027 | Symposium and research presentation |
+| March 9, 2027     | Symposium and research presentation         |
 
 DCASS does not require a written manuscript and welcomes research that remains in development.
 
@@ -345,23 +346,38 @@ intends to write the generator afresh through guided development. The
 candidate representative policy, quality indicators and revised experimental
 eligibility remain subject to appropriate joint scientific review.
 
-No new canonical collection, forecasting model results or independent
-confirmatory evaluation has been produced.
+At the December 25 checkpoint, no new canonical collection, forecasting model
+results or independent confirmatory evaluation had been produced.
+
+## R1.2 Historical Canonicalization Checkpoint — December 28, 2026
+
+Adrien completed researcher-led development of the comprehensive historical
+canonical generator on `feat/r1-2-historical-canonicalization`.
+
+The published `space_track_tle_historical_canonical_v1` dataset contains
+214,809,949 canonical observations derived from 232,380,551 verified source
+observations across 29 source datasets and 67 epoch-year partitions.
+
+All annual partitions passed separate implementation-level verification. The
+repository test suite reached 177 passing tests. Detailed provenance,
+fingerprints, validation results and limitations are recorded in the
+[comprehensive historical audit](tle-historical-audit.md).
+
+Historical implementations, source observations and previous dataset versions
+remain preserved. Experimental eligibility and evaluation design remain subject
+to joint researcher agreement.
 
 ## Next Action
 
-1. Begin guided development of the comprehensive canonical generator,
-   preserving the prior implementation. Define the input/output contract,
-   provenance, representative semantics and quality indicators, then use
-   synthetic fixtures and bounded pilots before full production generation.
-2. Independently verify the new canonical collection against the pinned
-   29-source ingestion snapshot.
-3. Establish chronological multi-year development and validation partitions.
-   Consider rolling-origin validation, population and environmental strata,
-   and common-population quality comparisons.
-4. Seek joint agreement on evaluation policies and protect a genuinely unseen
-   confirmatory period before extensive model selection. The forthcoming
-   2026 archive is a candidate, not an approved or verified holdout.
+1. Review the scientific implications of the verified comprehensive historical
+   canonical inventory and establish experimental eligibility policies.
+2. Evaluate chronological multi-year development and validation partitions,
+   including candidate rolling-origin validation and stratified reporting.
+3. Account for prior researcher exposure and protect a genuinely unseen
+   confirmatory period before extensive model selection.
+4. Obtain joint agreement on the evaluation design. The forthcoming 2026 archive
+   remains a candidate resource, not an approved or verified holdout.
+5. Proceed to R1.3 experiment-runner development within the agreed scope.
 
 Continue the DCASS abstract planning in parallel. January 15, 2027 remains
 the priority submission target, February 5 the fallback, and March 9 the
@@ -424,10 +440,14 @@ experiments were executed as part of this assessment.
 The reconciled backlog and experimental strategy describe proposed investigations, not approved
 scientific methodologies.
 
-R0.4 established the research roadmap and R1 planning scope with Adrien's agreement. No new
-scientific experiments, dataset verification, container builds, or implementation work were
-performed during that planning increment. R1.1 subsequently established the historical artifact
-availability, independent dataset checks, and bounded readiness assessment described above.
-Comprehensive historical source acquisition and exploratory verification are now recorded
-in the R1.2 checkpoint. Canonical generation, holdout reservation and remaining joint
-scientific decisions are outstanding.
+R0.4 established the research roadmap and R1 planning scope with Adrien's
+agreement. No new scientific experiments, dataset verification, container
+builds, or implementation work were performed during that planning increment.
+R1.1 subsequently established the historical artifact availability, independent
+dataset checks, and bounded readiness assessment described above.
+
+Historical canonical dataset generation and independent verification are
+complete. The resulting dataset contains 214,809,949 canonical observations
+across 67 annual partitions spanning 1959–2025. Confirmatory holdout
+reservation, chronological evaluation design, and remaining scientific
+methodology decisions are still outstanding.

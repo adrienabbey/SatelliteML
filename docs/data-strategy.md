@@ -1,4 +1,3 @@
-
 # Data Strategy and Fusion Evaluation
 
 ## Background
@@ -28,13 +27,13 @@ training.
 
 ## Potential ML Concerns
 
-| Concern | Implication |
-| --- | --- |
-| Repeated orbital elements | May disproportionately weight certain observations during clustering |
-| Different source update frequencies | Can introduce inconsistent temporal relationships |
-| Stale source measurements | May reduce feature relevance |
-| Correlated snapshots | Can cause misleading evaluation results with random train/test splits |
-| Current-state orbital tables | May lack historical records preserved by the fused dataset |
+| Concern                             | Implication                                                           |
+| ----------------------------------- | --------------------------------------------------------------------- |
+| Repeated orbital elements           | May disproportionately weight certain observations during clustering  |
+| Different source update frequencies | Can introduce inconsistent temporal relationships                     |
+| Stale source measurements           | May reduce feature relevance                                          |
+| Correlated snapshots                | Can cause misleading evaluation results with random train/test splits |
+| Current-state orbital tables        | May lack historical records preserved by the fused dataset            |
 
 The existing fusion pipeline is useful for monitoring satellite states, but its suitability for each
 ML task requires evaluation.
@@ -43,10 +42,10 @@ ML task requires evaluation.
 
 Compare three dataset representations:
 
-| Dataset | Description |
-| --- | --- |
-| Orbital-only | Distinct orbital observations and derived orbital features |
-| Existing fused | Current canonical fused records |
+| Dataset            | Description                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| Orbital-only       | Distinct orbital observations and derived orbital features                                |
+| Existing fused     | Current canonical fused records                                                           |
 | Time-aligned fused | Satellite observations combined with weather features using controlled temporal alignment |
 
 Comparisons should use consistent observation populations and preprocessing wherever possible.
@@ -75,16 +74,16 @@ manifest.
 The validated dataset contains 8,760 hourly observations, of which 8,687 have all eight selected
 features present.
 
-| Feature | Missing Observations |
-| --- | ---: |
-| `bt_nt` | 48 |
-| `bz_gsm_nt` | 48 |
-| `proton_density_cm3` | 61 |
-| `solar_wind_speed_kms` | 61 |
-| `kp` | 0 |
-| `dst_nt` | 0 |
-| `ap` | 0 |
-| `f107_sfu` | 0 |
+| Feature                | Missing Observations |
+| ---------------------- | -------------------: |
+| `bt_nt`                |                   48 |
+| `bz_gsm_nt`            |                   48 |
+| `proton_density_cm3`   |                   61 |
+| `solar_wind_speed_kms` |                   61 |
+| `kp`                   |                    0 |
+| `dst_nt`               |                    0 |
+| `ap`                   |                    0 |
+| `f107_sfu`             |                    0 |
 
 Independent inspection of the Parquet file confirmed its row count, checksum, missing-value counts,
 and complete-row count against the exported manifest. These statistics also match the previously
@@ -248,30 +247,30 @@ Proton density was a recurring missing field. This screening does not establish 
 accuracy, revision equivalence, operational availability, complete storm coverage, or
 compatibility with the existing exporter for all years.
 
-| Year | Hours | Bt % | Bz % | Density % | Speed % | F10.7 % | All eight % | Gap (h) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2004 | 8,784 | 100.00 | 100.00 | 97.88 | 99.97 | 98.63 | 96.52 | 120 |
-| 2005 | 8,760 | 100.00 | 100.00 | 99.67 | 99.75 | 100.00 | 99.67 | 20 |
-| 2006 | 8,760 | 100.00 | 100.00 | 99.44 | 100.00 | 100.00 | 99.44 | 28 |
-| 2007 | 8,760 | 100.00 | 100.00 | 99.50 | 100.00 | 100.00 | 99.50 | 20 |
-| 2008 | 8,784 | 100.00 | 100.00 | 99.44 | 100.00 | 99.45 | 98.90 | 24 |
-| 2009 | 8,760 | 100.00 | 100.00 | 99.04 | 100.00 | 100.00 | 99.04 | 25 |
-| 2010 | 8,760 | 100.00 | 100.00 | 98.53 | 99.95 | 100.00 | 98.53 | 37 |
-| 2011 | 8,760 | 100.00 | 100.00 | 99.17 | 99.99 | 99.73 | 98.89 | 24 |
-| 2012 | 8,784 | 100.00 | 100.00 | 99.04 | 99.95 | 99.73 | 98.77 | 24 |
-| 2013 | 8,760 | 100.00 | 100.00 | 99.91 | 100.00 | 100.00 | 99.91 | 2 |
-| 2014 | 8,760 | 100.00 | 100.00 | 97.02 | 100.00 | 100.00 | 97.02 | 54 |
-| 2015 | 8,760 | 100.00 | 100.00 | 99.66 | 100.00 | 99.73 | 99.38 | 24 |
-| 2016 | 8,784 | 99.99 | 99.99 | 99.74 | 100.00 | 100.00 | 99.73 | 12 |
-| 2017 | 8,760 | 99.93 | 99.63 | 99.89 | 99.93 | 100.00 | 99.59 | 20 |
-| 2018 | 8,760 | 100.00 | 100.00 | 99.98 | 100.00 | 100.00 | 99.98 | 1 |
-| 2019 | 8,760 | 100.00 | 100.00 | 99.37 | 100.00 | 100.00 | 99.37 | 23 |
-| 2020 | 8,784 | 100.00 | 100.00 | 99.94 | 99.99 | 100.00 | 99.94 | 1 |
-| 2021 | 8,760 | 97.52 | 97.52 | 97.32 | 97.58 | 99.73 | 96.70 | 28 |
-| 2022 | 8,760 | 100.00 | 100.00 | 99.58 | 99.58 | 100.00 | 99.58 | 14 |
-| 2023 | 8,760 | 99.45 | 99.45 | 97.82 | 97.82 | 100.00 | 97.64 | 23 |
-| 2024 | 8,784 | 99.64 | 99.64 | 97.69 | 97.69 | 100.00 | 97.56 | 21 |
-| 2025 | 8,760 | 99.45 | 99.45 | 99.30 | 99.30 | 100.00 | 99.17 | 10 |
+| Year | Hours |   Bt % |   Bz % | Density % | Speed % | F10.7 % | All eight % | Gap (h) |
+| ---- | ----: | -----: | -----: | --------: | ------: | ------: | ----------: | ------: |
+| 2004 | 8,784 | 100.00 | 100.00 |     97.88 |   99.97 |   98.63 |       96.52 |     120 |
+| 2005 | 8,760 | 100.00 | 100.00 |     99.67 |   99.75 |  100.00 |       99.67 |      20 |
+| 2006 | 8,760 | 100.00 | 100.00 |     99.44 |  100.00 |  100.00 |       99.44 |      28 |
+| 2007 | 8,760 | 100.00 | 100.00 |     99.50 |  100.00 |  100.00 |       99.50 |      20 |
+| 2008 | 8,784 | 100.00 | 100.00 |     99.44 |  100.00 |   99.45 |       98.90 |      24 |
+| 2009 | 8,760 | 100.00 | 100.00 |     99.04 |  100.00 |  100.00 |       99.04 |      25 |
+| 2010 | 8,760 | 100.00 | 100.00 |     98.53 |   99.95 |  100.00 |       98.53 |      37 |
+| 2011 | 8,760 | 100.00 | 100.00 |     99.17 |   99.99 |   99.73 |       98.89 |      24 |
+| 2012 | 8,784 | 100.00 | 100.00 |     99.04 |   99.95 |   99.73 |       98.77 |      24 |
+| 2013 | 8,760 | 100.00 | 100.00 |     99.91 |  100.00 |  100.00 |       99.91 |       2 |
+| 2014 | 8,760 | 100.00 | 100.00 |     97.02 |  100.00 |  100.00 |       97.02 |      54 |
+| 2015 | 8,760 | 100.00 | 100.00 |     99.66 |  100.00 |   99.73 |       99.38 |      24 |
+| 2016 | 8,784 |  99.99 |  99.99 |     99.74 |  100.00 |  100.00 |       99.73 |      12 |
+| 2017 | 8,760 |  99.93 |  99.63 |     99.89 |   99.93 |  100.00 |       99.59 |      20 |
+| 2018 | 8,760 | 100.00 | 100.00 |     99.98 |  100.00 |  100.00 |       99.98 |       1 |
+| 2019 | 8,760 | 100.00 | 100.00 |     99.37 |  100.00 |  100.00 |       99.37 |      23 |
+| 2020 | 8,784 | 100.00 | 100.00 |     99.94 |   99.99 |  100.00 |       99.94 |       1 |
+| 2021 | 8,760 |  97.52 |  97.52 |     97.32 |   97.58 |   99.73 |       96.70 |      28 |
+| 2022 | 8,760 | 100.00 | 100.00 |     99.58 |   99.58 |  100.00 |       99.58 |      14 |
+| 2023 | 8,760 |  99.45 |  99.45 |     97.82 |   97.82 |  100.00 |       97.64 |      23 |
+| 2024 | 8,784 |  99.64 |  99.64 |     97.69 |   97.69 |  100.00 |       97.56 |      21 |
+| 2025 | 8,760 |  99.45 |  99.45 |     99.30 |   99.30 |  100.00 |       99.17 |      10 |
 
 The source screening preserves the historical feature definitions; `bt_nt` is NASA word 10
 (magnitude of the averaged field vector), not word 9 (average scalar magnitude). A future
@@ -323,12 +322,15 @@ All 29 acquired annual/multipart source archives have been exported and
 verified, comprising 232,380,551 observations spanning epoch years
 1959–2025. See the [comprehensive historical audit](tle-historical-audit.md).
 
-Prefer a separately versioned comprehensive canonical inventory derived
-from these verified source artifacts, preserving earlier 2025 datasets.
-Archive year remains provenance rather than a substitute for observation
-epoch or publication availability. Canonicalization, experiment-specific
-quality eligibility and chronological holdout policies remain separate
-decisions requiring appropriate review.
+The separately versioned `space_track_tle_historical_canonical_v1` inventory was
+generated and independently verified on December 28, 2026. It contains
+214,809,949 canonical observations partitioned by actual epoch year across
+1959–2025. Previous dataset versions remain preserved.
+
+Archive year remains provenance rather than a substitute for observation epoch
+or publication availability. Canonical representative selection,
+experiment-specific quality eligibility and chronological holdout policies
+remain distinct methodological concerns requiring appropriate review.
 
 Following comprehensive ingestion, Adrien favors investigating focal
 years 2014, 2017, 2019 and 2025 alongside broad multi-year experiments.
