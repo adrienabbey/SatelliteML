@@ -1522,6 +1522,8 @@ def build_historical_canonical_dataset(
         tempfile.mkdtemp(prefix=f".{version}.building-", dir=output_root)
     )
 
+    print(f"Staging directory: {staging}", file=sys.stderr, flush=True)
+
     with (
         tempfile.TemporaryDirectory(prefix="duckdb-spill-", dir=staging) as spill,
         duckdb.connect(
@@ -1550,6 +1552,9 @@ def build_historical_canonical_dataset(
         partitions,
         expected_row_count,
     )
+
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"Refusing to overwrite {destination}")
 
     staging.chmod(mode=0o750)
 
