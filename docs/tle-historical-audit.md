@@ -9,9 +9,11 @@ This record supplements, rather than replaces, the
 [2025 TLE Dataset Audit](tle-2025-audit.md). Historical datasets, forecasting
 results, and previously evaluated partitions remain unchanged.
 
-The comprehensive canonical dataset has not yet been implemented.
-Canonicalization and revised experimental eligibility policies remain
-proposals requiring appropriate joint researcher review.
+The comprehensive canonical dataset was generated and independently verified on
+December 28, 2026. Its representative-selection policy is implemented and
+engineering-verified but remains provisional for scientific use. Revised
+experimental eligibility and evaluation policies require appropriate joint
+researcher review.
 
 ## Source inventory and ingestion
 
@@ -22,16 +24,16 @@ The source exports use v1 versions except 2014, 2017, 2019, and 2025,
 which were regenerated as v2 using the expanded historical exporter.
 Previously published versions remain preserved.
 
-| Verification item | Result |
-| --- | ---: |
-| Source candidate pairs | 232,380,555 |
-| Explicitly quarantined pairs | 4 |
-| Published source observations | 232,380,551 |
-| Verified Parquet datasets | 29 |
-| Total Parquet bytes | 30,740,770,389 |
-| Distinct satellite-epoch keys | 214,809,949 |
-| Actual epoch years represented | 1959–2025 |
-| Reported batch failures | 0 |
+| Verification item              |         Result |
+| ------------------------------ | -------------: |
+| Source candidate pairs         |    232,380,555 |
+| Explicitly quarantined pairs   |              4 |
+| Published source observations  |    232,380,551 |
+| Verified Parquet datasets      |             29 |
+| Total Parquet bytes            | 30,740,770,389 |
+| Distinct satellite-epoch keys  |    214,809,949 |
+| Actual epoch years represented |      1959–2025 |
+| Reported batch failures        |              0 |
 
 Reproducibility references:
 
@@ -76,8 +78,7 @@ basic physical-range warning. First-reported parsing failures comprise
 47,262 BSTAR, 725 mean-motion second derivative, 39 revolution-number,
 and one argument-of-perigee failure.
 
-Of these parsing failures, 47,872 occur in actual epoch years preceding
-2004. Missing checksums and checksum mismatches vary substantially across
+Of these parsing failures, 47,872 occur in actual epoch years preceding 2004. Missing checksums and checksum mismatches vary substantially across
 source archives and must not be interpreted as equivalent quality conditions.
 
 ### Orbital field parsing
@@ -167,20 +168,20 @@ The exporter preserves TLE epoch precision using integer arithmetic:
 one fractional-day unit equals 864 microseconds, representable exactly
 by the Parquet microsecond timestamp.
 
-| Key-accounting result | Count |
-| --- | ---: |
-| Repeated satellite-epoch keys | 17,395,095 |
-| Source rows beyond one per key | 17,570,602 |
-| Repeated keys spanning multiple source files | 77,384 |
-| Repeated keys spanning different archive years | 39,234 |
-| Redundant normalized payload copies | 715 |
-| Keys with identical stored TLE lines | 710 |
-| Keys with different stored lines but identical payload | 0 |
-| Different payload, equivalent compared orbital fields | 17,030,191 |
-| Different parsed orbital fields | 364,186 |
-| Unresolved parsing among differing payload groups | 8 |
-| Mean-motion disagreement | 105,716 |
-| Different nonblank international designators | 3,785 |
+| Key-accounting result                                  |      Count |
+| ------------------------------------------------------ | ---------: |
+| Repeated satellite-epoch keys                          | 17,395,095 |
+| Source rows beyond one per key                         | 17,570,602 |
+| Repeated keys spanning multiple source files           |     77,384 |
+| Repeated keys spanning different archive years         |     39,234 |
+| Redundant normalized payload copies                    |        715 |
+| Keys with identical stored TLE lines                   |        710 |
+| Keys with different stored lines but identical payload |          0 |
+| Different payload, equivalent compared orbital fields  | 17,030,191 |
+| Different parsed orbital fields                        |    364,186 |
+| Unresolved parsing among differing payload groups      |          8 |
+| Mean-motion disagreement                               |    105,716 |
+| Different nonblank international designators           |      3,785 |
 
 Normalized payload comparisons remove only verified serialization artifacts
 and omit checksum characters. Stored-line equality is not necessarily
@@ -201,16 +202,16 @@ one observation in every calendar month of 2017–2025. This is a descriptive
 diagnostic cohort, not an approved training population.
 
 | Epoch year | All repeated keys (%) | Fixed-cohort repeated keys (%) |
-| --- | ---: | ---: |
-| 2017 | 2.866 | 2.346 |
-| 2018 | 2.706 | 2.269 |
-| 2019 | 2.357 | 2.084 |
-| 2020 | 4.832 | 4.123 |
-| 2021 | 19.428 | 16.970 |
-| 2022 | 21.742 | 17.832 |
-| 2023 | 19.661 | 17.324 |
-| 2024 | 22.955 | 19.745 |
-| 2025 | 17.715 | 15.937 |
+| ---------- | --------------------: | -----------------------------: |
+| 2017       |                 2.866 |                          2.346 |
+| 2018       |                 2.706 |                          2.269 |
+| 2019       |                 2.357 |                          2.084 |
+| 2020       |                 4.832 |                          4.123 |
+| 2021       |                19.428 |                         16.970 |
+| 2022       |                21.742 |                         17.832 |
+| 2023       |                19.661 |                         17.324 |
+| 2024       |                22.955 |                         19.745 |
+| 2025       |                17.715 |                         15.937 |
 
 The denominator is distinct satellite-epoch keys in each population.
 Between November and December 2020, repeated-key prevalence increased
@@ -225,10 +226,10 @@ The observed transition is in epoch time, not a verified provider
 infrastructure change date. The analysis is descriptive, not a formal
 change-point test.
 
-| Period | Repeated keys | Differences limited to element set/revolution fields |
-| --- | ---: | ---: |
-| 2017–2020 | 1,162,158 | 334,231 (28.76%) |
-| 2021–2025 | 14,912,451 | 12,606,877 (84.54%) |
+| Period    | Repeated keys | Differences limited to element set/revolution fields |
+| --------- | ------------: | ---------------------------------------------------: |
+| 2017–2020 |     1,162,158 |                                     334,231 (28.76%) |
+| 2021–2025 |    14,912,451 |                                  12,606,877 (84.54%) |
 
 These comparisons use exact normalized payload content outside the specified
 fields. No repeated key in 2017–2025 differed exclusively in the revolution
@@ -309,14 +310,14 @@ BSTAR is a fitted model-dependent parameter, not a direct physical
 measurement of atmospheric drag. Negative or unusually large BSTAR values
 are not automatically errors.
 
-## Proposed comprehensive canonicalization
+## Comprehensive canonicalization
 
-Adrien supports a new, separately versioned derived collection spanning
-all represented epoch years, with one provisional representative per
-exact satellite-epoch key. The expected inventory is 214,809,949 rows
-before experiment-specific eligibility filtering.
+The separately versioned comprehensive canonical collection contains one
+provisional representative per exact satellite-epoch key across all represented
+epoch years. Experiment-specific eligibility filtering remains separate from
+canonical dataset construction.
 
-Proposed deterministic representative priority:
+Implemented provisional deterministic representative priority:
 
 1. Successfully parsed orbital fields.
 2. Passing basic orbital range checks.
@@ -355,25 +356,70 @@ development snapshot.
 No confirmatory holdout, final partition dates, revised eligibility
 policy or canonical representative accuracy claim has been jointly approved.
 
-## Next implementation increment
+## Canonical dataset publication and verification
 
-Adrien intends to implement the comprehensive canonical generator afresh
-through guided development, including understanding and deliberately
-reimplementing or reusing relevant project-local supporting imports.
-Preserve the historical implementation and artifacts.
+On December 28, 2026, Adrien completed researcher-led implementation, production
+generation and independent verification of the comprehensive historical
+canonical dataset.
 
-Begin with the data contract, explicit source inventory, representative
-selection semantics, quality indicators and synthetic fixtures. Then
-implement incremental execution, versioned publication and independent
-verification.
+The generator was implemented incrementally through guided development,
+synthetic regression fixtures, bounded pilots and full-collection execution. The
+previous canonicalization implementation and historical dataset versions remain
+preserved.
 
-Supporting tests and routine verification tooling may remain copy/paste
-appropriate under [AI usage](ai-usage.md). The central scientific
-implementation should be researcher-led.
+| Verification item                      |         Result |
+| -------------------------------------- | -------------: |
+| Source datasets                        |             29 |
+| Source candidate pairs                 |    232,380,555 |
+| Previously quarantined pairs           |              4 |
+| Input observations                     |    232,380,551 |
+| Canonical observations                 |    214,809,949 |
+| Consolidated excess observations       |     17,570,602 |
+| Annual epoch partitions                |             67 |
+| Output columns                         |             40 |
+| Total Parquet bytes                    | 24,161,616,028 |
+| Independently verified artifact hashes |            125 |
+| Reported passing repository tests      |            177 |
 
-The reported comprehensive ingestion and exploratory diagnostics are
-complete. Persistent replay utilities for the ad hoc diagnostics,
-canonical generation and independent canonical verification remain
-outstanding. No new forecasting model results were produced.
+Reproducibility references:
 
-R1.2 remains in progress.
+- Dataset version: `space_track_tle_historical_canonical_v1`.
+- Generator: `scripts/build_historical_canonical_tle.py`.
+- Regression tests: `tests/test_build_historical_canonical_tle.py`.
+- Generator SHA-256:
+  `eb4ac29869e1a1ca5c80f36119237c20dcf5e1b5833a01f31c6a2f2e29683051`.
+- Published manifest SHA-256:
+  `9e4ba156b227cdda7c23ad5845531290cf245c5151452f33757e5f5689a879eb`.
+- Source ingestion plan: the pinned 29-source plan documented above.
+- Partition coverage: 1959-01-01 UTC through 2026-01-01 UTC, exclusive.
+
+Production generation used 16 DuckDB threads, a 64 GiB DuckDB memory limit and
+four source-verification workers. The reported production execution time was
+approximately seven minutes and 28 seconds.
+
+Independent verification used a separate implementation that did not import the
+canonical generator. It validated source and output hashes, schema consistency,
+annual partition boundaries, exact-key uniqueness, source provenance,
+representative selection, original observation fields, quality indicators and
+complete source-observation accounting.
+
+All 67 annual partitions passed verification. The independent verifier completed
+in 94.30 seconds, including artifact integrity checks.
+
+The verification was executed locally by Adrien. The generator fingerprint was
+subsequently reconciled against the repository implementation. Persistent replay
+tooling for the ad hoc independent verification remains a potential
+reproducibility improvement.
+
+## Remaining R1.2 work
+
+Review experimental eligibility, chronological development and validation
+partitions, prior researcher exposure and confirmatory holdout protection.
+
+The canonical inventory preserves distinct near-coincident epochs and unknown
+publication availability. Its engineering verification does not establish
+orbital accuracy, prospective information availability or scientific
+eligibility.
+
+No new forecasting model results or independent confirmatory evaluation have
+been produced. R1.2 remains in progress.
