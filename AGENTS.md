@@ -176,6 +176,42 @@ Prefer small, reviewable changes.
 
 Explain significant changes and provide appropriate verification steps.
 
+### Preservation of Collaborative Contributions
+
+SatelliteML is a collaborative research project. Both researchers' intellectual,
+methodological, experimental, and implementation contributions must be respected
+and preserved.
+
+Before replacing, substantially restructuring, or independently reimplementing
+existing collaborative work:
+
+- Examine the existing work and understand its purpose, methodology, rationale,
+  and relationship to historical results.
+- Prefer reuse, incremental improvement, integration, or extraction into
+  reusable components when scientifically and technically appropriate.
+- Identify specific shortcomings and supporting evidence before recommending
+  replacement.
+- Compare proposed alternatives under equivalent experimental conditions where
+  practical.
+- Communicate concerns constructively and obtain appropriate researcher review
+  before adopting consequential methodological changes.
+- Preserve the original implementation, attribution, experimental evidence, and
+  scientific context where relevant.
+
+Implementation convenience alone is not sufficient justification for discarding
+or superseding a researcher's contribution.
+
+Independent reference implementations are encouraged when they provide
+meaningful verification, but must not silently supersede established
+collaborative work.
+
+A researcher's willingness to replace their own implementation does not imply
+permission to disregard another researcher's contributions.
+
+Historical preservation does not prohibit improvements. The objective is to
+develop the research collaboratively, maintain scientific continuity, and ensure
+that consequential changes are justified by evidence rather than convenience.
+
 ### Implementation Delivery
 
 Match the delivery format to the complexity and educational purpose of the

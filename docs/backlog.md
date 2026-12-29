@@ -622,6 +622,15 @@ Avoid requiring lengthy model training each time an analytical notebook is execu
 
 Preserve historical notebooks and their relationships to previously published or reported results.
 
+Prefer preserving existing course-project notebooks at their established
+locations while developing new analysis-oriented notebooks for publication-era
+research. Extract reusable scientific and engineering implementations
+incrementally, preserving attribution, behavior, historical reproducibility, and
+appropriate researcher involvement.
+
+Review existing collaborative implementations before creating replacements.
+Follow the collaborative contribution preservation requirements in AGENTS.md.
+
 ### INFRA-05 — Automated verification
 
 Expand automated tests and scientific verification checks.
